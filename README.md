@@ -4,6 +4,9 @@
 
 A powerful Model Context Protocol (MCP) server that provides seamless IMAP email integration with secure account management and connection pooling.
 
+
+> **Anchor Sprint fork:** adds a one-click Claude Desktop installer (`.mcpb`) with Draft-only and Send variants. See [installer/README.md](installer/README.md). Download builds from [Releases](https://github.com/anchorsprint/imap-mcp-server/releases).
+
 ## Features
 
 - 🔐 **Secure Account Management**: Encrypted credential storage with AES-256 encryption

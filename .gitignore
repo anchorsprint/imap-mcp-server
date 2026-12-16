@@ -39,3 +39,10 @@ temp/
 # MCP Registry publisher OAuth tokens
 .mcpregistry_github_token
 .mcpregistry_registry_token
+
+# Claude Desktop extension builds
+mcpb-build/
+mcpb-dist/
+# Private client configs (keep out of this public repo)
+installer/clients/*.json
+!installer/clients/example.json
