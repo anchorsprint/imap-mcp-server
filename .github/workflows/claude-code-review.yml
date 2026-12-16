@@ -25,7 +25,10 @@ jobs:
     # full test/lint/build/audit suite. Guard on github.actor, not on the PR
     # author, so a maintainer pushing to a Dependabot branch still gets a review
     # — that event resolves secrets normally.
+    # Anchor Sprint fork: runs only where CLAUDE_CODE_OAUTH_TOKEN is configured
+    # (upstream). Set repo variable ENABLE_CLAUDE_REVIEW=true after adding the secret.
     if: >-
+      (github.repository == 'nikolausm/imap-mcp-server' || vars.ENABLE_CLAUDE_REVIEW == 'true') &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor != 'dependabot[bot]'
 
