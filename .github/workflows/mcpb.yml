@@ -108,6 +108,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           PRE=""; [[ "$GITHUB_REF_NAME" == client-* ]] && PRE="--prerelease"
+          # A release made in the GitHub UI creates the tag first: just add the files to it.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" mcpb-dist/*.mcpb --clobber
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" mcpb-dist/*.mcpb $PRE \
             --title "Claude Desktop extensions $GITHUB_REF_NAME" \
             --notes "Install: double-click the .mcpb, or upload it in Claude Organization settings > Connectors. Draft = cannot send. Send = can send, reply and forward."
