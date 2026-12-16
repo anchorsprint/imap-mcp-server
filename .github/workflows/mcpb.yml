@@ -3,7 +3,8 @@ name: Build Claude Desktop extensions
 # Builds the generic Draft and Send .mcpb bundles.
 #   - Push a tag like mcpb-v2.2.0-1 to build and attach them to a GitHub Release.
 #   - Or run manually (Actions -> Build Claude Desktop extensions -> Run workflow) to get them as artifacts.
-# Client-specific (pre-filled) bundles are built privately: node installer/build-mcpb.mjs path/to/client.json
+#   - Run manually with a client name and server settings to get a pre-filled client build as an artifact
+#     (kept 7 days). Note: this repo is public, so the run inputs and artifacts are visible to others.
 
 on:
   push:
@@ -14,6 +15,45 @@ on:
       - 'installer/**'
       - '.github/workflows/mcpb.yml'
   workflow_dispatch:
+    inputs:
+      client:
+        description: 'Client name for a pre-filled build (e.g. Acme). Leave empty for the generic build.'
+        required: false
+        default: ''
+      display_name:
+        description: 'Name shown in Claude (e.g. Acme Email)'
+        required: false
+        default: ''
+      imap_host:
+        description: 'IMAP server (e.g. mail.acme.com)'
+        required: false
+        default: ''
+      imap_port:
+        description: 'IMAP port'
+        required: false
+        default: '993'
+      imap_tls:
+        description: 'IMAP encryption'
+        type: choice
+        options: [ssl, starttls]
+        default: ssl
+      smtp_host:
+        description: 'SMTP server (leave empty to use the IMAP server)'
+        required: false
+        default: ''
+      smtp_port:
+        description: 'SMTP port'
+        required: false
+        default: '465'
+      email_hint:
+        description: 'Example email shown in the form (e.g. name@acme.com)'
+        required: false
+        default: ''
+      variants:
+        description: 'Which bundles to build'
+        type: choice
+        options: ['draft,send', 'draft', 'send']
+        default: 'draft,send'
 
 permissions:
   contents: write
@@ -31,7 +71,23 @@ jobs:
       - run: npm run build
       - run: npm test
       - name: Build .mcpb bundles
-        run: node installer/build-mcpb.mjs
+        env:
+          IN_CLIENT: ${{ inputs.client }}
+          IN_DISPLAY_NAME: ${{ inputs.display_name }}
+          IN_IMAP_HOST: ${{ inputs.imap_host }}
+          IN_IMAP_PORT: ${{ inputs.imap_port }}
+          IN_IMAP_TLS: ${{ inputs.imap_tls }}
+          IN_SMTP_HOST: ${{ inputs.smtp_host }}
+          IN_SMTP_PORT: ${{ inputs.smtp_port }}
+          IN_EMAIL_HINT: ${{ inputs.email_hint }}
+          IN_VARIANTS: ${{ inputs.variants }}
+        run: |
+          if [ -n "$IN_CLIENT" ]; then
+            node installer/client-from-env.mjs > "$RUNNER_TEMP/client.json"
+            node installer/build-mcpb.mjs "$RUNNER_TEMP/client.json"
+          else
+            node installer/build-mcpb.mjs
+          fi
       - name: Smoke test bundles
         run: |
           for f in mcpb-dist/*.mcpb; do npx --yes @anthropic-ai/mcpb@2.1.2 info "$f"; done
@@ -39,8 +95,9 @@ jobs:
         with:
           name: mcpb-bundles
           path: mcpb-dist/*.mcpb
+          retention-days: ${{ inputs.client != '' && 7 || 30 }}
       - name: Attach to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/mcpb-v')
+        if: startsWith(github.ref, 'refs/tags/mcpb-v') && inputs.client == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

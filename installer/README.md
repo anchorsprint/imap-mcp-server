@@ -24,6 +24,9 @@ node installer/build-mcpb.mjs installer/clients/acme.json  # pre-filled bundles 
 ```
 Output in `mcpb-dist/`. Client JSON files are git-ignored: keep them out of this public repo (see `clients/example.json`).
 
+## Build for a client from GitHub (no code)
+Actions → **Build Claude Desktop extensions** → **Run workflow**, fill in client name, IMAP/SMTP server, ports and which variants. The pre-filled bundles appear as a run artifact (kept 7 days). This repo is public, so run inputs and artifacts are visible to others; build locally if the server name must stay private.
+
 ## How it works
 `launcher.mjs` writes a single account (no password) to an isolated `~/.anchorsprint-email-connector/.imap-mcp/accounts.json`, passes the password through the server's `IMAP_MCP_ACCOUNT_*` environment overrides, limits tools with `IMAP_MCP_ENABLED_TOOLS`, and starts `dist/index.js`. The password is never written to disk.
 
