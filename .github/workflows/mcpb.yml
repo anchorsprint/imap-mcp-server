@@ -10,6 +10,7 @@ on:
   push:
     tags:
       - 'mcpb-v*'
+      - 'client-*'
   pull_request:
     paths:
       - 'installer/**'
@@ -82,7 +83,12 @@ jobs:
           IN_EMAIL_HINT: ${{ inputs.email_hint }}
           IN_VARIANTS: ${{ inputs.variants }}
         run: |
-          if [ -n "$IN_CLIENT" ]; then
+          if [[ "$GITHUB_REF" == refs/tags/client-* ]]; then
+            # Tag client-<name>-<version> builds installer/clients/<name>.json
+            NAME="${GITHUB_REF_NAME#client-}"; NAME="${NAME%-*}"
+            test -f "installer/clients/$NAME.json" || { echo "No installer/clients/$NAME.json"; exit 1; }
+            node installer/build-mcpb.mjs "installer/clients/$NAME.json"
+          elif [ -n "$IN_CLIENT" ]; then
             node installer/client-from-env.mjs > "$RUNNER_TEMP/client.json"
             node installer/build-mcpb.mjs "$RUNNER_TEMP/client.json"
           else
@@ -97,10 +103,11 @@ jobs:
           path: mcpb-dist/*.mcpb
           retention-days: ${{ inputs.client != '' && 7 || 30 }}
       - name: Attach to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/mcpb-v') && inputs.client == ''
+        if: (startsWith(github.ref, 'refs/tags/mcpb-v') && inputs.client == '') || startsWith(github.ref, 'refs/tags/client-')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" mcpb-dist/*.mcpb \
+          PRE=""; [[ "$GITHUB_REF_NAME" == client-* ]] && PRE="--prerelease"
+          gh release create "$GITHUB_REF_NAME" mcpb-dist/*.mcpb $PRE \
             --title "Claude Desktop extensions $GITHUB_REF_NAME" \
             --notes "Install: double-click the .mcpb, or upload it in Claude Organization settings > Connectors. Draft = cannot send. Send = can send, reply and forward."

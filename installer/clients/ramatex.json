@@ -1,0 +1,13 @@
+{
+  "client": "Ramatex",
+  "display_name": "Ramatex Email",
+  "imap_host": "mail2.ramatex.com.my",
+  "imap_port": 993,
+  "imap_tls": "ssl",
+  "smtp_host": "mail2.ramatex.com.my",
+  "smtp_port": 465,
+  "email_hint": "name@ramatex.com.my",
+  "variants": [
+    "send"
+  ]
+}
