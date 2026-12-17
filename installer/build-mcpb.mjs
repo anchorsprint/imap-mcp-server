@@ -3,7 +3,8 @@
 //   node installer/build-mcpb.mjs                      -> generic Draft + Send bundles (user types server details)
 //   node installer/build-mcpb.mjs path/to/client.json  -> pre-filled bundles for one client (keep client files private)
 //
-// Output: mcpb-dist/<Name>-Email-<Variant>.mcpb
+// Output: mcpb-dist/<Name>-Email-<Variant>-<version>.mcpb
+// Version: MCPB_VERSION env (CI sets it from the release tag), else client.json "version", else package.json.
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -20,6 +21,8 @@ const client = clientFile ? JSON.parse(readFileSync(path.resolve(clientFile), "u
 const name = client?.client ?? "IMAP";
 const displayName = client?.display_name ?? "IMAP Email";
 const variants = client?.variants ?? ["draft", "send"];
+const version = process.env.MCPB_VERSION || client?.version || pkg.version;
+if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error(`Invalid version "${version}" (expected x.y.z)`);
 const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
 const VARIANTS = {
@@ -76,7 +79,7 @@ for (const v of variants) {
     manifest_version: "0.3",
     name: `${slug}-email-${v}`,
     display_name: `${displayName} (${variant.label})`,
-    version: pkg.version,
+    version,
     description: variant.blurb,
     author: { name: "Anchor Sprint Sdn Bhd", url: "https://anchorsprint.com" },
     repository: { type: "git", url: "https://github.com/anchorsprint/imap-mcp-server" },
@@ -93,7 +96,7 @@ for (const v of variants) {
   writeFileSync(path.join(stage, "manifest.json"), JSON.stringify(manifest, null, 2));
 
   // 4. Validate and pack.
-  const out = path.join(root, "mcpb-dist", `${name}-Email-${variant.label}.mcpb`);
+  const out = path.join(root, "mcpb-dist", `${name}-Email-${variant.label}-${version}.mcpb`);
   run("npx", ["--yes", "@anthropic-ai/mcpb@2.1.2", "validate", path.join(stage, "manifest.json")]);
   run("npx", ["--yes", "@anthropic-ai/mcpb@2.1.2", "pack", stage, out]);
   console.log(`Built ${path.relative(root, out)}`);

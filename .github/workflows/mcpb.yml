@@ -86,12 +86,14 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/client-* ]]; then
             # Tag client-<name>-<version> builds installer/clients/<name>.json
             NAME="${GITHUB_REF_NAME#client-}"; NAME="${NAME%-*}"
+            export MCPB_VERSION="${GITHUB_REF_NAME##*-}"
             test -f "installer/clients/$NAME.json" || { echo "No installer/clients/$NAME.json"; exit 1; }
             node installer/build-mcpb.mjs "installer/clients/$NAME.json"
           elif [ -n "$IN_CLIENT" ]; then
             node installer/client-from-env.mjs > "$RUNNER_TEMP/client.json"
             node installer/build-mcpb.mjs "$RUNNER_TEMP/client.json"
           else
+            if [[ "$GITHUB_REF" == refs/tags/mcpb-v* ]]; then export MCPB_VERSION="${GITHUB_REF_NAME#mcpb-v}"; fi
             node installer/build-mcpb.mjs
           fi
       - name: Smoke test bundles
