@@ -1,10 +1,9 @@
 // Starts imap-mcp-server with one account built from the Claude Desktop install form.
 // Credentials are passed only through environment variables and are never written to disk.
-import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const env = process.env;
@@ -48,17 +47,16 @@ const DRAFT_TOOLS = ["imap_save_draft"];
 const SEND_TOOLS = ["imap_send_email", "imap_reply_to_email", "imap_forward_email"];
 const tools = [...READ_TOOLS, ...DRAFT_TOOLS, ...(allowSend ? SEND_TOOLS : [])];
 
-const childEnv = {
-  ...env,
-  HOME: home,
-  USERPROFILE: home,
-  IMAP_MCP_ENABLED_TOOLS: tools.join(","),
-  [`IMAP_MCP_ACCOUNT_${ACCOUNT_KEY}_IMAP_PASSWORD`]: env.CONNECTOR_PASSWORD,
-  [`IMAP_MCP_ACCOUNT_${ACCOUNT_KEY}_SMTP_PASSWORD`]: env.CONNECTOR_PASSWORD,
-};
-delete childEnv.CONNECTOR_PASSWORD;
+// Run the server in this same process. Claude Desktop's built-in Node on Windows
+// does not support spawning a child Node process, so we only adjust the
+// environment and import the server module.
+const realHome = os.homedir();
+if (!env.IMAP_DOWNLOAD_DIR) env.IMAP_DOWNLOAD_DIR = path.join(realHome, "Downloads", "imap-attachments");
+env.HOME = home;
+env.USERPROFILE = home;
+env.IMAP_MCP_ENABLED_TOOLS = tools.join(",");
+env[`IMAP_MCP_ACCOUNT_${ACCOUNT_KEY}_IMAP_PASSWORD`] = env.CONNECTOR_PASSWORD;
+env[`IMAP_MCP_ACCOUNT_${ACCOUNT_KEY}_SMTP_PASSWORD`] = env.CONNECTOR_PASSWORD;
+delete env.CONNECTOR_PASSWORD;
 
-const server = path.join(here, "dist", "index.js");
-const child = spawn(process.execPath, [server], { env: childEnv, stdio: "inherit" });
-child.on("exit", (code, signal) => process.exit(signal ? 1 : code ?? 0));
-for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => child.kill(sig));
+await import(pathToFileURL(path.join(here, "dist", "index.js")).href);
