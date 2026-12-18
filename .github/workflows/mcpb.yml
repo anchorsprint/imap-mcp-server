@@ -130,3 +130,27 @@ jobs:
           gh release create "$GITHUB_REF_NAME" mcpb-dist/*.mcpb $PRE \
             --title "Claude Desktop extensions $GITHUB_REF_NAME" \
             --notes "Install: double-click the .mcpb, or upload it in Claude Organization settings > Connectors. Draft = cannot send. Send = can send, reply and forward."
+      - name: Update the client's latest-download link
+        # One link that always serves the newest bundle for a client, for guides and emails:
+        #   https://github.com/<repo>/releases/download/<client>-latest/<Name>-Email-<Variant>.mcpb
+        # Only release tags reach this step, and version.mjs already refused any tag that is not
+        # above every earlier one, so this never goes backwards.
+        if: startsWith(github.ref, 'refs/tags/client-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NAME="${GITHUB_REF_NAME#client-}"; NAME="${NAME%-*}"
+          VERSION="${GITHUB_REF_NAME##*-}"
+          LATEST="$NAME-latest"
+          mkdir -p mcpb-latest
+          for f in mcpb-dist/*-"$VERSION".mcpb; do
+            b="$(basename "$f")"; cp "$f" "mcpb-latest/${b%-$VERSION.mcpb}.mcpb"
+          done
+          NOTES="Always the newest version for $NAME: currently $VERSION (release $GITHUB_REF_NAME). Download the .mcpb below. What changed: see https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
+          if ! gh release view "$LATEST" >/dev/null 2>&1; then
+            gh release create "$LATEST" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "$NAME: latest download" --notes "$NOTES"
+          fi
+          gh release upload "$LATEST" mcpb-latest/*.mcpb --clobber
+          gh release edit "$LATEST" --notes "$NOTES"
+          ls mcpb-latest | sed "s#^#https://github.com/$GITHUB_REPOSITORY/releases/download/$LATEST/#"
