@@ -24,6 +24,11 @@ node installer/build-mcpb.mjs installer/clients/acme.json  # pre-filled bundles 
 ```
 Output: `mcpb-dist/<Name>-Email-<Variant>-<version>.mcpb`. Client JSON files are git-ignored: keep them out of this public repo (see `clients/example.json`).
 
+## Download link that is always the latest
+Every `client-<name>-x.y.z` release also refreshes a `<name>-latest` release with the same bundles under fixed names, so a guide or email can carry one link that never serves an old version:
+`https://github.com/anchorsprint/imap-mcp-server/releases/download/ramatex-latest/Ramatex-Email-Send.mcpb`
+The versioned release keeps the versioned file names for history.
+
 ## Versions (must always go up)
 Claude refuses an org "Upload new version" or a Desktop update unless the bundle's version is **higher** than the one already uploaded. So:
 - The version comes from the release tag: `client-ramatex-2.3.0` → 2.3.0, `mcpb-v2.3.0` → 2.3.0. A local client build needs `MCPB_VERSION` or `"version"` in the client JSON; it never falls back to `package.json`.
