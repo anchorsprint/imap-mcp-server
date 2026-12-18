@@ -50,6 +50,10 @@ on:
         description: 'Example email shown in the form (e.g. name@acme.com)'
         required: false
         default: ''
+      version:
+        description: 'Bundle version for a client build (x.y.z, higher than every earlier release for that client)'
+        required: false
+        default: ''
       variants:
         description: 'Which bundles to build'
         type: choice
@@ -64,6 +68,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # tags, to check the new version is above every earlier release
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -82,18 +88,24 @@ jobs:
           IN_SMTP_PORT: ${{ inputs.smtp_port }}
           IN_EMAIL_HINT: ${{ inputs.email_hint }}
           IN_VARIANTS: ${{ inputs.variants }}
+          IN_VERSION: ${{ inputs.version }}
         run: |
           if [[ "$GITHUB_REF" == refs/tags/client-* ]]; then
-            # Tag client-<name>-<version> builds installer/clients/<name>.json
+            # Tag client-<name>-<version> builds installer/clients/<name>.json.
+            # version.mjs fails the run unless <version> is above the client's
+            # version_floor and every earlier client-<name>-* tag.
             NAME="${GITHUB_REF_NAME#client-}"; NAME="${NAME%-*}"
-            export MCPB_VERSION="${GITHUB_REF_NAME##*-}"
             test -f "installer/clients/$NAME.json" || { echo "No installer/clients/$NAME.json"; exit 1; }
+            export MCPB_VERSION="$(node installer/version.mjs "$GITHUB_REF_NAME")"
             node installer/build-mcpb.mjs "installer/clients/$NAME.json"
           elif [ -n "$IN_CLIENT" ]; then
+            test -n "$IN_VERSION" || { echo "Set the version input for a client build"; exit 1; }
             node installer/client-from-env.mjs > "$RUNNER_TEMP/client.json"
+            SLUG="$(node -p 'require(process.argv[1]).client.toLowerCase().replace(/[^a-z0-9]+/g, "-")' "$RUNNER_TEMP/client.json")"
+            export MCPB_VERSION="$(node installer/version.mjs "client-$SLUG-$IN_VERSION")"
             node installer/build-mcpb.mjs "$RUNNER_TEMP/client.json"
           else
-            if [[ "$GITHUB_REF" == refs/tags/mcpb-v* ]]; then export MCPB_VERSION="${GITHUB_REF_NAME#mcpb-v}"; fi
+            if [[ "$GITHUB_REF" == refs/tags/mcpb-v* ]]; then export MCPB_VERSION="$(node installer/version.mjs "$GITHUB_REF_NAME")"; fi
             node installer/build-mcpb.mjs
           fi
       - name: Smoke test bundles

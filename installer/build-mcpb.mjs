@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { VERSION_RE, assertAbove } from "./version.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
@@ -21,8 +22,14 @@ const client = clientFile ? JSON.parse(readFileSync(path.resolve(clientFile), "u
 const name = client?.client ?? "IMAP";
 const displayName = client?.display_name ?? "IMAP Email";
 const variants = client?.variants ?? ["draft", "send"];
-const version = process.env.MCPB_VERSION || client?.version || pkg.version;
-if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error(`Invalid version "${version}" (expected x.y.z)`);
+// Version: from the release tag in CI (MCPB_VERSION), else the client JSON.
+// Client builds must name one explicitly and it must be above the client's
+// version_floor (see installer/version.mjs): falling back to package.json
+// is how a 2.2.0 bundle reached an org, which then refused every lower version.
+const version = process.env.MCPB_VERSION || client?.version || (client ? null : pkg.version);
+if (!version) throw new Error(`No version for client "${name}": set MCPB_VERSION (CI takes it from the client-<name>-x.y.z tag) or "version" in the client JSON.`);
+if (!VERSION_RE.test(version)) throw new Error(`Invalid version "${version}" (expected x.y.z)`);
+if (client) assertAbove(version, client.version_floor ?? null, `Client "${name}"`);
 const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
 const VARIANTS = {

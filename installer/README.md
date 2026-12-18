@@ -22,7 +22,14 @@ npm ci
 node installer/build-mcpb.mjs                        # generic bundles
 node installer/build-mcpb.mjs installer/clients/acme.json  # pre-filled bundles for one client
 ```
-Output: `mcpb-dist/<Name>-Email-<Variant>-<version>.mcpb`. The version comes from `MCPB_VERSION`, else `"version"` in the client JSON, else `package.json`. Release tags set it automatically (`client-ramatex-0.1.1` → 0.1.1, `mcpb-v1.0.0` → 1.0.0). Bump it on every release so Claude Desktop offers the update: an org upload is rejected unless its version is higher than the one already uploaded (Ramatex's org already holds 2.2.0, so its releases continue from 2.3.0). Client JSON files are git-ignored: keep them out of this public repo (see `clients/example.json`).
+Output: `mcpb-dist/<Name>-Email-<Variant>-<version>.mcpb`. Client JSON files are git-ignored: keep them out of this public repo (see `clients/example.json`).
+
+## Versions (must always go up)
+Claude refuses an org "Upload new version" or a Desktop update unless the bundle's version is **higher** than the one already uploaded. So:
+- The version comes from the release tag: `client-ramatex-2.3.0` → 2.3.0, `mcpb-v2.3.0` → 2.3.0. A local client build needs `MCPB_VERSION` or `"version"` in the client JSON; it never falls back to `package.json`.
+- CI (`installer/version.mjs`) fails the release unless the tag's version is above the client's `version_floor` and every earlier `client-<name>-*` tag. Manual client builds need the `version` input and get the same check.
+- `version_floor` in the client JSON records the highest version that reached the client outside this flow. Ramatex: `2.2.0` (an early upload carried the upstream package version), so its releases continue 2.3.0, 2.3.1, …
+- Next release: take the version in the error message or the last `client-<name>-*` tag and bump it.
 
 ## Build for a client from GitHub (no code)
 Actions → **Build Claude Desktop extensions** → **Run workflow**, fill in client name, IMAP/SMTP server, ports and which variants. The pre-filled bundles appear as a run artifact (kept 7 days). This repo is public, so run inputs and artifacts are visible to others; build locally if the server name must stay private.

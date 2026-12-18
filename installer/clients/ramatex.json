@@ -9,5 +9,6 @@
   "email_hint": "name@ramatex.com.my",
   "variants": [
     "send"
-  ]
+  ],
+  "version_floor": "2.2.0"
 }
