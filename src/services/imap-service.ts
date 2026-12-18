@@ -4,6 +4,16 @@ import { ImapAccount, EmailMessage, EmailContent, EmailBodyFormat, EmailLocation
 import type { AccountManager } from './account-manager.js';
 import { htmlToMarkdown, normalizeWhitespace } from './html-to-markdown.js';
 import { assertCredentialsResolved } from '../utils/env-credentials.js';
+import {
+  connectTimeoutMs,
+  describeTarget,
+  errorCode,
+  explainConnectionError,
+  imapStepLogger,
+  logStep,
+  withTimeout,
+  type ConnectionTarget,
+} from '../utils/connection-diagnostics.js';
 import { matchesSearchCriteria, extractMessageIds } from '../utils/client-side-search.js';
 
 /**
@@ -193,6 +203,13 @@ export class ImapService {
     // credential and getting back an indistinguishable "AUTHENTICATE failed".
     assertCredentialsResolved(account, 'imap');
 
+    const target: ConnectionTarget = {
+      protocol: 'IMAP',
+      host: account.host,
+      port: account.port,
+      mode: account.tls ? 'ssl' : account.allowStartTLS === false ? 'plain' : 'starttls',
+    };
+    const timeoutMs = connectTimeoutMs();
     const client = new ImapFlow({
       host: account.host,
       port: account.port,
@@ -215,7 +232,11 @@ export class ImapService {
         pass: account.password,
         loginMethod: account.loginMethod,
       },
-      logger: false,
+      // Fail well inside an MCP client's request timeout instead of imapflow's
+      // 90s default; see utils/connection-diagnostics.ts.
+      connectionTimeout: timeoutMs,
+      greetingTimeout: Math.min(timeoutMs, 15_000),
+      logger: imapStepLogger(`account ${account.id}`),
     });
 
     // Set up event handlers for connection management
@@ -234,11 +255,18 @@ export class ImapService {
       }
     });
 
+    const started = Date.now();
+    logStep('IMAP', `account ${account.id}: connecting to ${describeTarget(target)}, timeout ${Math.round(timeoutMs / 1000)}s`);
     try {
-      await client.connect();
+      // imapflow has its own connectionTimeout; this outer guard also covers
+      // the login phase and any path where imapflow never settles.
+      await withTimeout(client.connect(), timeoutMs + 5_000, `${describeTarget(target)} connect and login`, () => client.close());
     } catch (err) {
-      throw new Error(enrichConnectionError(err, account.host));
+      logStep('IMAP', `account ${account.id}: connect failed after ${Date.now() - started}ms (${errorCode(err) ?? 'no code'}): ${err instanceof Error ? err.message : String(err)}`);
+      try { client.close(); } catch { /* already closed */ }
+      throw new Error(explainConnectionError(err, target, enrichConnectionError(err, account.host)));
     }
+    logStep('IMAP', `account ${account.id}: connected and logged in after ${Date.now() - started}ms`);
 
     this.connections.set(account.id, {
       client,
@@ -322,6 +350,7 @@ export class ImapService {
     const folders: Folder[] = [];
 
     const list = await client.list();
+    logStep('IMAP', `account ${accountId}: listed ${list.length} folders`);
     for (const folder of list) {
       folders.push({
         name: folder.path,
@@ -1776,11 +1805,20 @@ export class ImapService {
         pass: account.password,
         loginMethod: account.loginMethod,
       },
-      logger: false,
+      connectionTimeout: connectTimeoutMs(),
+      greetingTimeout: Math.min(connectTimeoutMs(), 15_000),
+      logger: imapStepLogger('test'),
     });
+    const testTarget: ConnectionTarget = {
+      protocol: 'IMAP',
+      host: account.host,
+      port: account.port,
+      mode: account.tls ? 'ssl' : account.allowStartTLS === false ? 'plain' : 'starttls',
+    };
 
     try {
-      await testClient.connect();
+      logStep('IMAP', `test: connecting to ${describeTarget(testTarget)}`);
+      await withTimeout(testClient.connect(), connectTimeoutMs() + 5_000, `${describeTarget(testTarget)} connect and login`, () => testClient.close());
 
       // List folders
       const folderList = await testClient.list();
@@ -1803,9 +1841,11 @@ export class ImapService {
         messageCount,
       };
     } catch (err) {
+      logStep('IMAP', `test: failed (${errorCode(err) ?? 'no code'}): ${err instanceof Error ? err.message : String(err)}`);
+      try { testClient.close(); } catch { /* already closed */ }
       return {
         success: false,
-        error: enrichConnectionError(err, account.host),
+        error: explainConnectionError(err, testTarget, enrichConnectionError(err, account.host)),
       };
     }
   }

@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { VERSION_RE, assertAbove } from "./version.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
@@ -21,8 +22,14 @@ const client = clientFile ? JSON.parse(readFileSync(path.resolve(clientFile), "u
 const name = client?.client ?? "IMAP";
 const displayName = client?.display_name ?? "IMAP Email";
 const variants = client?.variants ?? ["draft", "send"];
-const version = process.env.MCPB_VERSION || client?.version || pkg.version;
-if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error(`Invalid version "${version}" (expected x.y.z)`);
+// Version: from the release tag in CI (MCPB_VERSION), else the client JSON.
+// Client builds must name one explicitly and it must be above the client's
+// version_floor (see installer/version.mjs): falling back to package.json
+// is how a 2.2.0 bundle reached an org, which then refused every lower version.
+const version = process.env.MCPB_VERSION || client?.version || (client ? null : pkg.version);
+if (!version) throw new Error(`No version for client "${name}": set MCPB_VERSION (CI takes it from the client-<name>-x.y.z tag) or "version" in the client JSON.`);
+if (!VERSION_RE.test(version)) throw new Error(`Invalid version "${version}" (expected x.y.z)`);
+if (client) assertAbove(version, client.version_floor ?? null, `Client "${name}"`);
 const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
 const VARIANTS = {
@@ -30,8 +37,28 @@ const VARIANTS = {
   send: { label: "Send", allowSend: true, blurb: "Search, read, draft, reply, forward and send email from your mailbox." },
 };
 
-// 1. Compile the server once.
-if (!existsSync(path.join(root, "dist", "index.js"))) run("npm", ["run", "build"]);
+// 1. Compile the server once into a single self-contained file. Loading one
+// file instead of a few hundred under node_modules keeps startup fast and
+// predictable on Windows, where antivirus scans every file a process opens
+// (slow starts made Claude Desktop give up on the MCP handshake). pdf-parse is
+// only imported lazily for PDF attachments, so it stays an installed package.
+const LAZY_EXTERNAL = ["pdf-parse"];
+const bundleDir = path.join(root, "mcpb-build", "_server");
+rmSync(bundleDir, { recursive: true, force: true });
+const esbuild = await import("esbuild");
+await esbuild.build({
+  entryPoints: [path.join(root, "src", "index.ts")],
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node22",
+  outfile: path.join(bundleDir, "index.js"),
+  external: LAZY_EXTERNAL,
+  // Some bundled CommonJS dependencies call require() for Node built-ins.
+  banner: { js: "import { createRequire as __mcpbCreateRequire } from 'node:module'; const require = __mcpbCreateRequire(import.meta.url);" },
+  logLevel: "warning",
+});
+const lazyDeps = Object.fromEntries(LAZY_EXTERNAL.map((d) => [d, JSON.parse(readFileSync(path.join(root, "node_modules", d, "package.json"), "utf8")).version]));
 
 const field = (title, description, def, extra = {}) => ({
   type: "string", title, description, required: true, ...(def !== undefined ? { default: def } : {}), ...extra,
@@ -47,11 +74,15 @@ for (const v of variants) {
   mkdirSync(stage, { recursive: true });
 
   // 2. Stage the compiled server, production dependencies and our launcher.
-  cpSync(path.join(root, "dist"), path.join(stage, "dist"), { recursive: true });
-  for (const f of ["package.json", "package-lock.json", "LICENSE"]) cpSync(path.join(root, f), path.join(stage, f));
+  cpSync(bundleDir, path.join(stage, "dist"), { recursive: true });
+  cpSync(path.join(root, "LICENSE"), path.join(stage, "LICENSE"));
+  // name + version let the server report its version; only lazy deps are installed.
+  writeFileSync(path.join(stage, "package.json"), JSON.stringify({
+    name: pkg.name, version: pkg.version, private: true, type: "module", dependencies: lazyDeps,
+  }, null, 2));
   cpSync(path.join(here, "launcher.mjs"), path.join(stage, "launcher.mjs"));
   if (existsSync(path.join(here, "icon.png"))) cpSync(path.join(here, "icon.png"), path.join(stage, "icon.png"));
-  run("npm", ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], stage);
+  run("npm", ["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", "--no-package-lock"], stage);
 
   // 3. Manifest: generic builds ask for server details, client builds pre-fill them.
   const env = {
