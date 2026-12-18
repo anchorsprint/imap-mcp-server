@@ -1,0 +1,156 @@
+name: Build Claude Desktop extensions
+
+# Builds the generic Draft and Send .mcpb bundles.
+#   - Push a tag like mcpb-v2.2.0-1 to build and attach them to a GitHub Release.
+#   - Or run manually (Actions -> Build Claude Desktop extensions -> Run workflow) to get them as artifacts.
+#   - Run manually with a client name and server settings to get a pre-filled client build as an artifact
+#     (kept 7 days). Note: this repo is public, so the run inputs and artifacts are visible to others.
+
+on:
+  push:
+    tags:
+      - 'mcpb-v*'
+      - 'client-*'
+  pull_request:
+    paths:
+      - 'installer/**'
+      - '.github/workflows/mcpb.yml'
+  workflow_dispatch:
+    inputs:
+      client:
+        description: 'Client name for a pre-filled build (e.g. Acme). Leave empty for the generic build.'
+        required: false
+        default: ''
+      display_name:
+        description: 'Name shown in Claude (e.g. Acme Email)'
+        required: false
+        default: ''
+      imap_host:
+        description: 'IMAP server (e.g. mail.acme.com)'
+        required: false
+        default: ''
+      imap_port:
+        description: 'IMAP port'
+        required: false
+        default: '993'
+      imap_tls:
+        description: 'IMAP encryption'
+        type: choice
+        options: [ssl, starttls]
+        default: ssl
+      smtp_host:
+        description: 'SMTP server (leave empty to use the IMAP server)'
+        required: false
+        default: ''
+      smtp_port:
+        description: 'SMTP port'
+        required: false
+        default: '465'
+      email_hint:
+        description: 'Example email shown in the form (e.g. name@acme.com)'
+        required: false
+        default: ''
+      version:
+        description: 'Bundle version for a client build (x.y.z, higher than every earlier release for that client)'
+        required: false
+        default: ''
+      variants:
+        description: 'Which bundles to build'
+        type: choice
+        options: ['draft,send', 'draft', 'send']
+        default: 'draft,send'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # tags, to check the new version is above every earlier release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - name: Build .mcpb bundles
+        env:
+          IN_CLIENT: ${{ inputs.client }}
+          IN_DISPLAY_NAME: ${{ inputs.display_name }}
+          IN_IMAP_HOST: ${{ inputs.imap_host }}
+          IN_IMAP_PORT: ${{ inputs.imap_port }}
+          IN_IMAP_TLS: ${{ inputs.imap_tls }}
+          IN_SMTP_HOST: ${{ inputs.smtp_host }}
+          IN_SMTP_PORT: ${{ inputs.smtp_port }}
+          IN_EMAIL_HINT: ${{ inputs.email_hint }}
+          IN_VARIANTS: ${{ inputs.variants }}
+          IN_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/client-* ]]; then
+            # Tag client-<name>-<version> builds installer/clients/<name>.json.
+            # version.mjs fails the run unless <version> is above the client's
+            # version_floor and every earlier client-<name>-* tag.
+            NAME="${GITHUB_REF_NAME#client-}"; NAME="${NAME%-*}"
+            test -f "installer/clients/$NAME.json" || { echo "No installer/clients/$NAME.json"; exit 1; }
+            export MCPB_VERSION="$(node installer/version.mjs "$GITHUB_REF_NAME")"
+            node installer/build-mcpb.mjs "installer/clients/$NAME.json"
+          elif [ -n "$IN_CLIENT" ]; then
+            test -n "$IN_VERSION" || { echo "Set the version input for a client build"; exit 1; }
+            node installer/client-from-env.mjs > "$RUNNER_TEMP/client.json"
+            SLUG="$(node -p 'require(process.argv[1]).client.toLowerCase().replace(/[^a-z0-9]+/g, "-")' "$RUNNER_TEMP/client.json")"
+            export MCPB_VERSION="$(node installer/version.mjs "client-$SLUG-$IN_VERSION")"
+            node installer/build-mcpb.mjs "$RUNNER_TEMP/client.json"
+          else
+            if [[ "$GITHUB_REF" == refs/tags/mcpb-v* ]]; then export MCPB_VERSION="$(node installer/version.mjs "$GITHUB_REF_NAME")"; fi
+            node installer/build-mcpb.mjs
+          fi
+      - name: Smoke test bundles
+        run: |
+          for f in mcpb-dist/*.mcpb; do npx --yes @anthropic-ai/mcpb@2.1.2 info "$f"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mcpb-bundles
+          path: mcpb-dist/*.mcpb
+          retention-days: ${{ inputs.client != '' && 7 || 30 }}
+      - name: Attach to GitHub Release
+        if: (startsWith(github.ref, 'refs/tags/mcpb-v') && inputs.client == '') || startsWith(github.ref, 'refs/tags/client-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PRE=""; [[ "$GITHUB_REF_NAME" == client-* ]] && PRE="--prerelease"
+          # A release made in the GitHub UI creates the tag first: just add the files to it.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" mcpb-dist/*.mcpb --clobber
+            exit 0
+          fi
+          gh release create "$GITHUB_REF_NAME" mcpb-dist/*.mcpb $PRE \
+            --title "Claude Desktop extensions $GITHUB_REF_NAME" \
+            --notes "Install: double-click the .mcpb, or upload it in Claude Organization settings > Connectors. Draft = cannot send. Send = can send, reply and forward."
+      - name: Update the client's latest-download link
+        # One link that always serves the newest bundle for a client, for guides and emails:
+        #   https://github.com/<repo>/releases/download/<client>-latest/<Name>-Email-<Variant>.mcpb
+        # Only release tags reach this step, and version.mjs already refused any tag that is not
+        # above every earlier one, so this never goes backwards.
+        if: startsWith(github.ref, 'refs/tags/client-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NAME="${GITHUB_REF_NAME#client-}"; NAME="${NAME%-*}"
+          VERSION="${GITHUB_REF_NAME##*-}"
+          LATEST="$NAME-latest"
+          mkdir -p mcpb-latest
+          for f in mcpb-dist/*-"$VERSION".mcpb; do
+            b="$(basename "$f")"; cp "$f" "mcpb-latest/${b%-$VERSION.mcpb}.mcpb"
+          done
+          NOTES="Always the newest version for $NAME: currently $VERSION (release $GITHUB_REF_NAME). Download the .mcpb below. What changed: see https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
+          if ! gh release view "$LATEST" >/dev/null 2>&1; then
+            gh release create "$LATEST" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "$NAME: latest download" --notes "$NOTES"
+          fi
+          gh release upload "$LATEST" mcpb-latest/*.mcpb --clobber
+          gh release edit "$LATEST" --notes "$NOTES"
+          ls mcpb-latest | sed "s#^#https://github.com/$GITHUB_REPOSITORY/releases/download/$LATEST/#"

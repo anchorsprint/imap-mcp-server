@@ -37,9 +37,16 @@ imapService.setAccountManager(accountManager);
 registerTools(server, imapService, accountManager, smtpService, spamService);
 
 async function main() {
+  // Startup never dials IMAP/SMTP: connections are opened lazily on the first
+  // tool call, so the MCP handshake is answered immediately even when a mail
+  // server is slow or unreachable.
+  server.server.oninitialized = () => {
+    const client = server.server.getClientVersion();
+    console.error(`[imap-mcp] MCP handshake complete (client: ${client?.name ?? 'unknown'} ${client?.version ?? ''})`.trimEnd());
+  };
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  console.error('IMAP MCP Server started');
+  console.error(`IMAP MCP Server started (v${PACKAGE_VERSION}, node ${process.version}, ${process.platform})`);
 }
 
 main().catch((error) => {

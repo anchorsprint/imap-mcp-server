@@ -3,6 +3,15 @@ import MailComposer from 'nodemailer/lib/mail-composer/index.js';
 import { ImapAccount, EmailComposer, SmtpConfig } from '../types/index.js';
 import { parseSerializedArray } from '../utils/array-input.js';
 import { assertCredentialsResolved } from '../utils/env-credentials.js';
+import {
+  connectTimeoutMs,
+  describeTarget,
+  errorCode,
+  explainConnectionError,
+  logStep,
+  withTimeout,
+  type ConnectionTarget,
+} from '../utils/connection-diagnostics.js';
 import { randomUUID } from 'crypto';
 
 export class SmtpService {
@@ -30,13 +39,33 @@ export class SmtpService {
         pass: smtpConfig.password || account.password,
       },
       tls: smtpConfig.tls,
+      // nodemailer waits up to 2 minutes for a TCP connection by default, longer
+      // than an MCP client's request timeout. Fail fast with a clear error instead.
+      connectionTimeout: connectTimeoutMs(),
+      greetingTimeout: Math.min(connectTimeoutMs(), 15_000),
+      socketTimeout: 60_000,
     };
 
+    const target: ConnectionTarget = {
+      protocol: 'SMTP',
+      host: smtpConfig.host,
+      port: smtpConfig.port,
+      mode: secure ? 'ssl' : requireTLS ? 'starttls' : 'plain',
+    };
     const transporter = nodemailer.createTransport(transporterOptions);
-    
-    // Verify connection
-    await transporter.verify();
-    
+
+    // Verify connection (connect, TLS, login) under one hard timeout.
+    const started = Date.now();
+    logStep('SMTP', `account ${account.id}: verifying ${describeTarget(target)}, timeout ${Math.round(connectTimeoutMs() / 1000)}s`);
+    try {
+      await withTimeout(transporter.verify(), connectTimeoutMs() + 5_000, `${describeTarget(target)} connect and login`, () => transporter.close());
+    } catch (err) {
+      logStep('SMTP', `account ${account.id}: verify failed after ${Date.now() - started}ms (${errorCode(err) ?? 'no code'}): ${err instanceof Error ? err.message : String(err)}`);
+      transporter.close();
+      throw new Error(explainConnectionError(err, target));
+    }
+    logStep('SMTP', `account ${account.id}: verified after ${Date.now() - started}ms`);
+
     this.transporters.set(account.id, transporter);
     return transporter;
   }
