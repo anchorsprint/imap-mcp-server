@@ -30,5 +30,13 @@ Actions → **Build Claude Desktop extensions** → **Run workflow**, fill in cl
 ## How it works
 `launcher.mjs` writes a single account (no password) to an isolated `~/.anchorsprint-email-connector/.imap-mcp/accounts.json`, passes the password through the server's `IMAP_MCP_ACCOUNT_*` environment overrides, limits tools with `IMAP_MCP_ENABLED_TOOLS`, and loads `dist/index.js` in the same process (Claude Desktop's built-in Node on Windows cannot run a child Node process). The password is never written to disk.
 
+## Startup and troubleshooting
+- The server is bundled into one file (`dist/index.js`); only `pdf-parse` (loaded lazily for PDF attachments) ships under `node_modules`. One file to load keeps startup fast on Windows, where antivirus scans every file a process opens and a slow start made Claude Desktop give up on the MCP handshake.
+- Startup never contacts the mail server. IMAP and SMTP connect on the first tool call, with a 20 s limit on connect + TLS/STARTTLS + login (`IMAP_MCP_CONNECT_TIMEOUT_MS` to change it) and a plain-language hint on failure (certificate name mismatch, untrusted certificate, timeout, wrong port, refused, login).
+- The launcher trusts the operating system's certificate store as well as Node's (Node 22.19+), so a mail server certificate from a company CA installed by IT works.
+- Logs (no passwords): Claude Desktop's `mcp-server-<name>.log`, and `~/.anchorsprint-email-connector/connector.log` (`%USERPROFILE%\.anchorsprint-email-connector\connector.log` on Windows), which records each startup step with the Node version and timings.
+- Google app passwords pasted as `abcd efgh ijkl mnop` have the display spaces removed.
+- Claude Desktop's Local MCP servers panel shows the extension's environment, including the password, on that computer. That is Desktop's own display; the password is stored by Desktop and never written to disk by the connector.
+
 ## Works with
 Any IMAP/SMTP server with password login (IceWarp, cPanel, Zimbra, Zoho, Yahoo, Gmail with an app password). Not Microsoft 365, which requires OAuth.
