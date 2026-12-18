@@ -54,6 +54,10 @@ on:
         description: 'Bundle version for a client build (x.y.z, higher than every earlier release for that client)'
         required: false
         default: ''
+      release_tag:
+        description: 'Rebuild and attach to an existing release, e.g. client-ramatex-2.3.0 (use when the release tag points at a commit without the installer). Leave the client fields empty.'
+        required: false
+        default: ''
       variants:
         description: 'Which bundles to build'
         type: choice
@@ -66,6 +70,10 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # The release to build: the pushed tag, or the release_tag input of a manual run.
+      REL_TAG: ${{ inputs.release_tag != '' && inputs.release_tag || github.ref_name }}
+      IS_CLIENT_REL: ${{ startsWith(github.ref, 'refs/tags/client-') || startsWith(inputs.release_tag, 'client-') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -90,13 +98,13 @@ jobs:
           IN_VARIANTS: ${{ inputs.variants }}
           IN_VERSION: ${{ inputs.version }}
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/client-* ]]; then
+          if [[ "$IS_CLIENT_REL" == true ]]; then
             # Tag client-<name>-<version> builds installer/clients/<name>.json.
             # version.mjs fails the run unless <version> is above the client's
             # version_floor and every earlier client-<name>-* tag.
-            NAME="${GITHUB_REF_NAME#client-}"; NAME="${NAME%-*}"
+            NAME="${REL_TAG#client-}"; NAME="${NAME%-*}"
             test -f "installer/clients/$NAME.json" || { echo "No installer/clients/$NAME.json"; exit 1; }
-            export MCPB_VERSION="$(node installer/version.mjs "$GITHUB_REF_NAME")"
+            export MCPB_VERSION="$(node installer/version.mjs "$REL_TAG")"
             node installer/build-mcpb.mjs "installer/clients/$NAME.json"
           elif [ -n "$IN_CLIENT" ]; then
             test -n "$IN_VERSION" || { echo "Set the version input for a client build"; exit 1; }
@@ -117,36 +125,36 @@ jobs:
           path: mcpb-dist/*.mcpb
           retention-days: ${{ inputs.client != '' && 7 || 30 }}
       - name: Attach to GitHub Release
-        if: (startsWith(github.ref, 'refs/tags/mcpb-v') && inputs.client == '') || startsWith(github.ref, 'refs/tags/client-')
+        if: (startsWith(github.ref, 'refs/tags/mcpb-v') && inputs.client == '') || env.IS_CLIENT_REL == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          PRE=""; [[ "$GITHUB_REF_NAME" == client-* ]] && PRE="--prerelease"
+          PRE=""; [[ "$REL_TAG" == client-* ]] && PRE="--prerelease"
           # A release made in the GitHub UI creates the tag first: just add the files to it.
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" mcpb-dist/*.mcpb --clobber
+          if gh release view "$REL_TAG" >/dev/null 2>&1; then
+            gh release upload "$REL_TAG" mcpb-dist/*.mcpb --clobber
             exit 0
           fi
-          gh release create "$GITHUB_REF_NAME" mcpb-dist/*.mcpb $PRE \
-            --title "Claude Desktop extensions $GITHUB_REF_NAME" \
+          gh release create "$REL_TAG" mcpb-dist/*.mcpb $PRE \
+            --title "Claude Desktop extensions $REL_TAG" \
             --notes "Install: double-click the .mcpb, or upload it in Claude Organization settings > Connectors. Draft = cannot send. Send = can send, reply and forward."
       - name: Update the client's latest-download link
         # One link that always serves the newest bundle for a client, for guides and emails:
         #   https://github.com/<repo>/releases/download/<client>-latest/<Name>-Email-<Variant>.mcpb
         # Only release tags reach this step, and version.mjs already refused any tag that is not
         # above every earlier one, so this never goes backwards.
-        if: startsWith(github.ref, 'refs/tags/client-')
+        if: env.IS_CLIENT_REL == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          NAME="${GITHUB_REF_NAME#client-}"; NAME="${NAME%-*}"
-          VERSION="${GITHUB_REF_NAME##*-}"
+          NAME="${REL_TAG#client-}"; NAME="${NAME%-*}"
+          VERSION="${REL_TAG##*-}"
           LATEST="$NAME-latest"
           mkdir -p mcpb-latest
           for f in mcpb-dist/*-"$VERSION".mcpb; do
             b="$(basename "$f")"; cp "$f" "mcpb-latest/${b%-$VERSION.mcpb}.mcpb"
           done
-          NOTES="Always the newest version for $NAME: currently $VERSION (release $GITHUB_REF_NAME). Download the .mcpb below. What changed: see https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
+          NOTES="Always the newest version for $NAME: currently $VERSION (release $REL_TAG). Download the .mcpb below. What changed: see https://github.com/$GITHUB_REPOSITORY/releases/tag/$REL_TAG"
           if ! gh release view "$LATEST" >/dev/null 2>&1; then
             gh release create "$LATEST" --target "$GITHUB_SHA" --prerelease --latest=false \
               --title "$NAME: latest download" --notes "$NOTES"
