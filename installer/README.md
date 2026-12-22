@@ -47,6 +47,7 @@ Actions → **Build Claude Desktop extensions** → **Run workflow**, fill in cl
 - Startup never contacts the mail server. IMAP and SMTP connect on the first tool call, with a 20 s limit on connect + TLS/STARTTLS + login (`IMAP_MCP_CONNECT_TIMEOUT_MS` to change it) and a plain-language hint on failure (certificate name mismatch, untrusted certificate, timeout, wrong port, refused, login).
 - The launcher trusts the operating system's certificate store as well as Node's (Node 22.19+), so a mail server certificate from a company CA installed by IT works.
 - Logs (no passwords): Claude Desktop's `mcp-server-<name>.log`, and `~/.anchorsprint-email-connector/connector.log` (`%USERPROFILE%\.anchorsprint-email-connector\connector.log` on Windows), which records each startup step with the Node version and timings.
+- Passwords with `$$`: Claude Desktop turns `$$` in a setting into `$`, so the server sees a wrong password. When a login is rejected and the password contains `$`, the connector retries once with each `$` doubled. The log shows the server's reply and the password's length and number of `$`, never the password.
 - Google app passwords pasted as `abcd efgh ijkl mnop` have the display spaces removed.
 - Claude Desktop's Local MCP servers panel shows the extension's environment, including the password, on that computer. That is Desktop's own display; the password is stored by Desktop and never written to disk by the connector.
 
