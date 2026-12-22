@@ -111,6 +111,12 @@ if (/^\s*[a-z]{4}( [a-z]{4}){3}\s*$/i.test(password)) {
 env[`IMAP_MCP_ACCOUNT_${ACCOUNT_KEY}_IMAP_PASSWORD`] = password;
 env[`IMAP_MCP_ACCOUNT_${ACCOUNT_KEY}_SMTP_PASSWORD`] = password;
 delete env.CONNECTOR_PASSWORD;
+// Shape only, never the characters. Claude Desktop turns "$$" typed in the
+// settings form into "$"; the server retries a rejected login with it restored
+// (see src/utils/password-variants.ts).
+log(`password received: ${password.length} characters, ${password.split("$").length - 1} dollar sign(s), "$$" ${password.includes("$$") ? "present" : "absent"}`);
+env.IMAP_MCP_RESTORE_DOLLARS = "1";
+env.IMAP_MCP_LOG_FILE = logFile;
 // Mail connections are opened lazily on the first tool call, with a hard
 // timeout and step logs (see src/utils/connection-diagnostics.ts).
 if (!env.IMAP_MCP_LOG_CONNECT) env.IMAP_MCP_LOG_CONNECT = "1";

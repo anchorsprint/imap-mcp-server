@@ -13,7 +13,10 @@ import {
   logStep,
   withTimeout,
   type ConnectionTarget,
+  isLoginRejected,
+  serverReply,
 } from '../utils/connection-diagnostics.js';
+import { describePassword, forgetVariant, passwordVariants, rememberVariant } from '../utils/password-variants.js';
 import { matchesSearchCriteria, extractMessageIds } from '../utils/client-side-search.js';
 
 /**
@@ -203,6 +206,27 @@ export class ImapService {
     // credential and getting back an indistinguishable "AUTHENTICATE failed".
     assertCredentialsResolved(account, 'imap');
 
+    const variants = passwordVariants(account.id, account.password);
+    for (const [i, variant] of variants.entries()) {
+      try {
+        await this.connectOnce(account, variant.value);
+        rememberVariant(account.id, variant.kind);
+        if (variant.kind === 'restored') {
+          logStep('IMAP', `account ${account.id}: login worked after restoring "$$" that the settings form had changed to "$"`);
+        }
+        return;
+      } catch (err) {
+        if (!isLoginRejected(err)) throw err;
+        logStep('IMAP', `account ${account.id}: server rejected the login (${variant.kind}, ${describePassword(variant.value)}); server reply: ${serverReply(err) ?? 'none'}`);
+        if (i === variants.length - 1) {
+          forgetVariant(account.id);
+          throw err;
+        }
+      }
+    }
+  }
+
+  private async connectOnce(account: ImapAccount, password: string): Promise<void> {
     const target: ConnectionTarget = {
       protocol: 'IMAP',
       host: account.host,
@@ -229,7 +253,7 @@ export class ImapService {
       ...(account.allowStartTLS === false ? { doSTARTTLS: false } : {}),
       auth: {
         user: account.user,
-        pass: account.password,
+        pass: password,
         loginMethod: account.loginMethod,
       },
       // Fail well inside an MCP client's request timeout instead of imapflow's
@@ -264,7 +288,7 @@ export class ImapService {
     } catch (err) {
       logStep('IMAP', `account ${account.id}: connect failed after ${Date.now() - started}ms (${errorCode(err) ?? 'no code'}): ${err instanceof Error ? err.message : String(err)}`);
       try { client.close(); } catch { /* already closed */ }
-      throw new Error(explainConnectionError(err, target, enrichConnectionError(err, account.host)));
+      throw new Error(explainConnectionError(err, target, enrichConnectionError(err, account.host)) + (isLoginRejected(err) && serverReply(err) ? `\n\nServer reply: ${serverReply(err)}` : ''), { cause: err });
     }
     logStep('IMAP', `account ${account.id}: connected and logged in after ${Date.now() - started}ms`);
 
