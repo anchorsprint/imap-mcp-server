@@ -11,7 +11,10 @@ import {
   logStep,
   withTimeout,
   type ConnectionTarget,
+  isLoginRejected,
+  serverReply,
 } from '../utils/connection-diagnostics.js';
+import { describePassword, forgetVariant, passwordVariants, rememberVariant } from '../utils/password-variants.js';
 import { randomUUID } from 'crypto';
 
 export class SmtpService {
@@ -27,6 +30,26 @@ export class SmtpService {
     assertCredentialsResolved(account, 'smtp');
 
     const smtpConfig = account.smtp || this.getDefaultSmtpConfig(account);
+    const variants = passwordVariants(account.id, smtpConfig.password || account.password);
+    for (const [i, variant] of variants.entries()) {
+      try {
+        const transporter = await this.openTransporter(account, smtpConfig, variant.value);
+        rememberVariant(account.id, variant.kind);
+        this.transporters.set(account.id, transporter);
+        return transporter;
+      } catch (err) {
+        if (!isLoginRejected(err)) throw err;
+        logStep('SMTP', `account ${account.id}: server rejected the login (${variant.kind}, ${describePassword(variant.value)}); server reply: ${serverReply(err) ?? 'none'}`);
+        if (i === variants.length - 1) {
+          forgetVariant(account.id);
+          throw err;
+        }
+      }
+    }
+    throw new Error('no password to try');
+  }
+
+  private async openTransporter(account: ImapAccount, smtpConfig: SmtpConfig, password: string): Promise<Transporter> {
     const { secure, requireTLS } = this.resolveTlsMode(smtpConfig.port, smtpConfig.secure);
 
     const transporterOptions = {
@@ -36,7 +59,7 @@ export class SmtpService {
       requireTLS,
       auth: {
         user: smtpConfig.user || account.user,
-        pass: smtpConfig.password || account.password,
+        pass: password,
       },
       tls: smtpConfig.tls,
       // nodemailer waits up to 2 minutes for a TCP connection by default, longer
@@ -62,11 +85,10 @@ export class SmtpService {
     } catch (err) {
       logStep('SMTP', `account ${account.id}: verify failed after ${Date.now() - started}ms (${errorCode(err) ?? 'no code'}): ${err instanceof Error ? err.message : String(err)}`);
       transporter.close();
-      throw new Error(explainConnectionError(err, target));
+      throw new Error(explainConnectionError(err, target), { cause: err });
     }
     logStep('SMTP', `account ${account.id}: verified after ${Date.now() - started}ms`);
 
-    this.transporters.set(account.id, transporter);
     return transporter;
   }
 

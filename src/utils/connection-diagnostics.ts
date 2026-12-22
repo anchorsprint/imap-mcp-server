@@ -10,6 +10,8 @@
  *    name mismatch, untrusted certificate, timeout, refused, DNS, login).
  */
 
+import { appendLogFile } from './password-variants.js';
+
 const DEFAULT_CONNECT_TIMEOUT_MS = 20_000;
 
 /** Timeout for one connection attempt. Override with IMAP_MCP_CONNECT_TIMEOUT_MS. */
@@ -27,7 +29,9 @@ function stepLogsEnabled(): boolean {
 /** Writes one connection step to stderr (never stdout, which carries MCP JSON-RPC). */
 export function logStep(scope: 'IMAP' | 'SMTP', message: string): void {
   if (!stepLogsEnabled()) return;
-  process.stderr.write(`[${new Date().toISOString()}] [${scope}] ${message}\n`);
+  const line = `[${new Date().toISOString()}] [${scope}] ${message}\n`;
+  process.stderr.write(line);
+  appendLogFile(line);
 }
 
 /**
@@ -88,6 +92,8 @@ interface ErrorLike {
   reason?: string;
   authenticationFailed?: boolean;
   responseCode?: number;
+  responseText?: string;
+  response?: unknown;
   cert?: { subjectaltname?: string; subject?: { CN?: string } };
   cause?: unknown;
   _err?: unknown;
@@ -124,6 +130,20 @@ export interface ConnectionTarget {
 
 export function describeTarget(t: ConnectionTarget): string {
   return `${t.protocol} ${t.host}:${t.port} (${t.mode})`;
+}
+
+/** True when the server answered and refused the login (not a network or TLS failure). */
+export function isLoginRejected(err: unknown): boolean {
+  return errorChain(err).some(e => e.authenticationFailed === true || e.code === 'EAUTH' || e.responseCode === 535);
+}
+
+/** The server's own words when it refused something, for logs and errors. */
+export function serverReply(err: unknown): string | undefined {
+  for (const e of errorChain(err)) {
+    if (e.responseText) return e.responseText;
+    if (typeof e.response === 'string' && e.response) return e.response;
+  }
+  return undefined;
 }
 
 /** The code of the first error in the chain that has one, for log lines. */
