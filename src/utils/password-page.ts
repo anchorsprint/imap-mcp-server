@@ -84,9 +84,10 @@ async function startPage(options: PasswordPageOptions): Promise<string> {
     try {
       await options.submit(password);
     } catch (err) {
-      const message = isLoginRejected(err)
-        ? 'The mail server did not accept this password. Please check it and try again. Some providers need an app password.'
-        : err instanceof Error ? err.message : String(err);
+      let message = err instanceof Error ? err.message : String(err);
+      if (isLoginRejected(err)) {
+        message = 'The mail server did not accept this password. Please check it and try again. Some providers need an app password.';
+      }
       return send(res, 400, options, { error: message });
     } finally {
       busy = false;
@@ -123,11 +124,14 @@ function readBody(req: IncomingMessage): Promise<string | undefined> {
 /** Best effort: the address is also in the error the user sees. */
 function openInBrowser(url: string): void {
   if (process.env.IMAP_MCP_OPEN_BROWSER === '0') return;
-  const [command, args] = process.platform === 'win32'
-    ? ['rundll32.exe', ['url.dll,FileProtocolHandler', url]] as const
-    : process.platform === 'darwin'
-      ? ['open', [url]] as const
-      : ['xdg-open', [url]] as const;
+  let command = 'xdg-open';
+  let args = [url];
+  if (process.platform === 'win32') {
+    command = 'rundll32.exe';
+    args = ['url.dll,FileProtocolHandler', url];
+  } else if (process.platform === 'darwin') {
+    command = 'open';
+  }
   // The launcher points HOME/USERPROFILE at an isolated folder; a browser
   // started with those would open an empty profile.
   const env = { ...process.env };

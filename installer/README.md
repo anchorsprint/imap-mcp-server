@@ -49,7 +49,7 @@ The password is not in the install form, because Claude Desktop passes every for
 - If the server rejects the saved password (it was changed), the page opens again. To remove a saved password, delete the entry in Credential Manager.
 - The page has a random address, accepts input only, and closes after saving or after 10 minutes.
 - Any program running as the same Windows user can read that user's Credential Manager entries. This keeps the password out of settings, environment variables and logs; it does not protect against malware on the PC.
-- `node installer/smoke-test.mjs <unpacked bundle>` checks all this against the real store; CI runs it on Windows and macOS.
+- `installer/smoke-test.mjs` checks all this against the real store; CI runs it on Windows and macOS.
 
 ## Startup and troubleshooting
 - The server is bundled into one file (`dist/index.js`); only `pdf-parse` (loaded lazily for PDF attachments) ships under `node_modules`. One file to load keeps startup fast on Windows, where antivirus scans every file a process opens and a slow start made Claude Desktop give up on the MCP handshake.

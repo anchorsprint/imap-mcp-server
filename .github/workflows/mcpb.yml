@@ -181,7 +181,7 @@ jobs:
         shell: bash
         run: |
           for f in mcpb-dist/*.mcpb; do
-            rm -rf unpacked
-            npx --yes @anthropic-ai/mcpb@2.1.2 unpack "$f" unpacked
-            node installer/smoke-test.mjs unpacked
+            rm -rf mcpb-build/unpacked
+            npx --yes @anthropic-ai/mcpb@2.1.2 unpack "$f" mcpb-build/unpacked
+            node installer/smoke-test.mjs
           done

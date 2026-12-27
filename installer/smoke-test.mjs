@@ -1,5 +1,6 @@
 // End-to-end check of a built bundle against the real system password store:
-//   node installer/smoke-test.mjs <unpacked bundle folder>
+//   npx @anthropic-ai/mcpb unpack <file.mcpb> mcpb-build/unpacked
+//   node installer/smoke-test.mjs
 // Runs the launcher the way Claude Desktop does, types a password on the local
 // page, and checks a second run reads it back from the store. CI runs this on
 // Windows and macOS. Uses a throwaway entry and a minimal local IMAP server.
@@ -12,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 
 if (!["win32", "darwin"].includes(process.platform)) throw new Error("Run this on Windows or macOS, the platforms the bundle supports.");
-const bundle = path.resolve(process.argv[2]);
+const bundle = path.join(import.meta.dirname, "..", "mcpb-build", "unpacked");
 const manifest = JSON.parse(readFileSync(path.join(bundle, "manifest.json"), "utf8"));
 assert.ok(!("password" in manifest.user_config), "the form must not ask for a password");
 assert.ok(!Object.keys(manifest.server.mcp_config.env).some((k) => /PASS/i.test(k)), "no password variable in the manifest");
