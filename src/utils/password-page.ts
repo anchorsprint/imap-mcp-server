@@ -10,7 +10,8 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { isLoginRejected, logStep } from './connection-diagnostics.js';
+import { isLoginRejected, logStep, serverReply } from './connection-diagnostics.js';
+import { describePassword } from './password-variants.js';
 
 const LIFETIME_MS = 10 * 60_000;
 const MAX_BODY_BYTES = 8 * 1024;
@@ -82,11 +83,14 @@ async function startPage(options: PasswordPageOptions): Promise<string> {
 
     busy = true;
     try {
-      await options.submit(password);
+      await submitPassword(password);
     } catch (err) {
       let message = err instanceof Error ? err.message : String(err);
       if (isLoginRejected(err)) {
-        message = 'The mail server did not accept this password. Please check it and try again. Some providers need an app password.';
+        const reply = serverReply(err);
+        message = `The mail server did not accept this password.${reply ? ` It replied: "${reply}".` : ''}\n\n` +
+          `${describeTyped(password)} If that is not what you expect, tick "Show password" and type it by hand. ` +
+          'Some providers need an app password.';
       }
       return send(res, 400, options, { error: message });
     } finally {
@@ -94,6 +98,20 @@ async function startPage(options: PasswordPageOptions): Promise<string> {
     }
     res.once('finish', close);
     send(res, 200, options, { done: true });
+  }
+
+  /** Tries the password as typed, then without stray spaces around it (easily copied along). */
+  async function submitPassword(password: string): Promise<void> {
+    const trimmed = password.trim();
+    try {
+      await options.submit(password);
+    } catch (err) {
+      if (!isLoginRejected(err)) throw err;
+      logStep('IMAP', `password page: server rejected the login (${describePassword(password)}); server reply: ${serverReply(err) ?? 'none'}`);
+      if (!trimmed || trimmed === password) throw err;
+      logStep('IMAP', 'password page: trying again without the spaces around the password');
+      await options.submit(trimmed);
+    }
   }
 
   await new Promise<void>((resolve, reject) => {
@@ -149,6 +167,13 @@ function openInBrowser(url: string): void {
   }
 }
 
+/** Lets the user spot an autofilled or altered password without showing it. */
+function describeTyped(password: string): string {
+  const dollars = password.split('$').length - 1;
+  const signs = dollars ? `, including ${dollars} "$"` : '';
+  return `The password sent had ${password.length} characters${signs}.`;
+}
+
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -158,6 +183,7 @@ function send(
   options: PasswordPageOptions,
   state: { error?: string; done?: boolean } = {},
 ): void {
+  const nonce = randomBytes(16).toString('base64');
   const title = escapeHtml(options.title);
   const where = escapeHtml(options.storeLabel);
   const content = state.done
@@ -168,16 +194,22 @@ function send(
 ${state.error ? `<p class="error" role="alert">${escapeHtml(state.error)}</p>` : ''}
 <form method="post">
 <label for="password">Email password</label>
-<input id="password" name="password" type="password" autocomplete="off" autofocus required>
+<input id="password" name="password" type="password" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other" autofocus required>
+<label class="show"><input id="show" type="checkbox"> Show password</label>
 <button>Check and save</button>
 </form>
-<p class="note">Saved in ${where} on this computer. Claude does not see it.</p>`;
+<p class="note">Saved in ${where} on this computer. Claude does not see it.</p>
+<script nonce="${nonce}">
+document.getElementById('show').addEventListener('change', (e) => {
+  document.getElementById('password').type = e.target.checked ? 'text' : 'password';
+});
+</script>`;
   res.writeHead(status, {
     'Content-Type': 'text/html; charset=utf-8',
     'Cache-Control': 'no-store',
     'Referrer-Policy': 'same-origin',
     'X-Content-Type-Options': 'nosniff',
-    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
     Connection: 'close',
   });
   res.end(`<!doctype html>
@@ -189,6 +221,8 @@ h1{font-size:1.4rem}
 label{display:block;font-weight:600;margin-top:1.25rem}
 input,button{font:inherit;width:100%;box-sizing:border-box;padding:.6rem .75rem;margin-top:.4rem;border-radius:.4rem;border:1px solid #888}
 button{margin-top:1rem;border:0;background:#1f5fbf;color:#fff;font-weight:600;cursor:pointer}
+.show{font-weight:400;margin-top:.6rem}
+.show input{width:auto;margin:0 .4rem 0 0}
 .error{background:#b3261e;color:#fff;padding:.6rem .75rem;border-radius:.4rem;white-space:pre-line}
 .note{font-size:.875rem;opacity:.75}
 </style></head><body>${content}</body></html>`);

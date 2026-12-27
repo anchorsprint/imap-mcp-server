@@ -68,10 +68,26 @@ describe('password from the system store', () => {
     const url = await pageUrl(login);
     const bad = await post(url, 'wrong');
     expect(bad.status).toBe(400);
-    expect(await bad.text()).toContain('did not accept this password');
+    const page = await bad.text();
+    expect(page).toContain('did not accept this password');
+    expect(page).toContain('Invalid login');
+    expect(page).toContain('had 5 characters');
+    expect(page).not.toContain('wrong');
     expect(saved.size).toBe(0);
     expect((await post(url, 'right')).status).toBe(200);
     expect(saved.get('user@example.com')).toBe('right');
+  });
+
+  it('tries again without spaces copied along, and saves what worked', async () => {
+    const login = vi.fn(async (p: string) => { if (p !== 'pa$$') throw rejected(); });
+    const url = await pageUrl(login);
+    const err = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    expect((await post(url, ' pa$$\n')).status).toBe(200);
+    expect(saved.get('user@example.com')).toBe('pa$$');
+    const log = err.mock.calls.join('');
+    expect(log).toContain('2 dollar sign(s)');
+    expect(log).toContain('Invalid login');
+    expect(log).not.toContain('pa$$');
   });
 
   it('asks again when the saved password is rejected, and reuses the open page', async () => {
