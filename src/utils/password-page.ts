@@ -127,7 +127,7 @@ function openInBrowser(url: string): void {
   let command = 'xdg-open';
   let args = [url];
   if (process.platform === 'win32') {
-    command = 'rundll32.exe';
+    command = `${process.env.SystemRoot ?? 'C:\\Windows'}\\System32\\rundll32.exe`;
     args = ['url.dll,FileProtocolHandler', url];
   } else if (process.platform === 'darwin') {
     command = 'open';

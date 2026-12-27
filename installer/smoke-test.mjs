@@ -108,7 +108,7 @@ try {
   current = start();
   await current.init();
   const first = await current.listFolders();
-  const url = first.match(/http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]+/)?.[0];
+  const url = /http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]+/.exec(first)?.[0];
   assert.ok(url, `expected the password page address, got: ${first}\n${current.log()}`);
   const post = (password) => fetch(url, { method: "POST", body: new URLSearchParams({ password }) });
 
@@ -122,7 +122,7 @@ try {
   await current.stop();
 
   if (process.platform === "win32") {
-    const list = execFileSync("cmdkey", ["/list"], { encoding: "utf8" });
+    const list = execFileSync("C:\\Windows\\System32\\cmdkey.exe", ["/list"], { encoding: "utf8" });
     const at = list.split(/\r?\n\r?\n/).filter((block) => block.includes(USER));
     assert.ok(at.length, "visible in Windows Credential Manager");
     console.log(`Credential Manager entry:\n${at.join("\n")}`);

@@ -62,12 +62,11 @@ on:
         options: ['draft,send', 'draft', 'send']
         default: 'draft,send'
 
-permissions:
-  contents: write
-
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:

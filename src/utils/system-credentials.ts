@@ -92,7 +92,8 @@ export async function loginWithSystemPassword(
       if (!isLoginRejected(err)) throw err;
       const reply = serverReply(err);
       logStep('IMAP', `account ${account.id}: server rejected the password saved in ${storeLabel()}; server reply: ${reply ?? 'none'}`);
-      reason = `The mail server rejected the saved password for ${account.user}${reply ? ` (server reply: ${reply})` : ''}.`;
+      const detail = reply ? ` (server reply: ${reply})` : '';
+      reason = `The mail server rejected the saved password for ${account.user}${detail}.`;
     }
   }
 
