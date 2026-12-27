@@ -41,8 +41,12 @@ const VARIANTS = {
 // file instead of a few hundred under node_modules keeps startup fast and
 // predictable on Windows, where antivirus scans every file a process opens
 // (slow starts made Claude Desktop give up on the MCP handshake). pdf-parse is
-// only imported lazily for PDF attachments, so it stays an installed package.
-const LAZY_EXTERNAL = ["pdf-parse"];
+// only imported lazily for PDF attachments, and the keyring is a native module,
+// so both stay installed packages.
+const LAZY_EXTERNAL = ["pdf-parse", "@napi-rs/keyring"];
+// npm only installs the native file for the machine it runs on; bundles are built
+// on Linux for Windows and macOS, so name those files explicitly.
+const KEYRING_PLATFORMS = ["win32-x64-msvc", "win32-arm64-msvc", "darwin-x64", "darwin-arm64"];
 const bundleDir = path.join(root, "mcpb-build", "_server");
 rmSync(bundleDir, { recursive: true, force: true });
 const esbuild = await import("esbuild");
@@ -59,6 +63,7 @@ await esbuild.build({
   logLevel: "warning",
 });
 const lazyDeps = Object.fromEntries(LAZY_EXTERNAL.map((d) => [d, JSON.parse(readFileSync(path.join(root, "node_modules", d, "package.json"), "utf8")).version]));
+for (const p of KEYRING_PLATFORMS) lazyDeps[`@napi-rs/keyring-${p}`] = lazyDeps["@napi-rs/keyring"];
 
 const field = (title, description, def, extra = {}) => ({
   type: "string", title, description, required: true, ...(def !== undefined ? { default: def } : {}), ...extra,
@@ -82,12 +87,12 @@ for (const v of variants) {
   }, null, 2));
   cpSync(path.join(here, "launcher.mjs"), path.join(stage, "launcher.mjs"));
   if (existsSync(path.join(here, "icon.png"))) cpSync(path.join(here, "icon.png"), path.join(stage, "icon.png"));
-  run("npm", ["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", "--no-package-lock"], stage);
+  run("npm", ["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", "--no-package-lock", "--force"], stage);
 
   // 3. Manifest: generic builds ask for server details, client builds pre-fill them.
   const env = {
     CONNECTOR_EMAIL: "${user_config.email}",
-    CONNECTOR_PASSWORD: "${user_config.password}",
+    CONNECTOR_NAME: displayName,
     CONNECTOR_IMAP_HOST: "${user_config.imap_host}",
     CONNECTOR_IMAP_PORT: "${user_config.imap_port}",
     CONNECTOR_IMAP_TLS: "${user_config.imap_tls}",
@@ -95,7 +100,6 @@ for (const v of variants) {
   };
   const user_config = {
     email: field("Your email address", `e.g. ${client?.email_hint ?? "name@company.com"}`),
-    password: field("Email password", "Your mailbox password, or an app password from your IT team", undefined, { sensitive: true }),
     imap_host: field("Incoming mail server (IMAP)", client ? "Leave as is unless IT says otherwise" : "e.g. mail.company.com (ask your IT team)", client?.imap_host),
     imap_port: num("IMAP port", "993 for SSL/TLS, 143 for STARTTLS", client?.imap_port ?? 993),
     imap_tls: field("IMAP encryption", "ssl or starttls", client?.imap_tls ?? "ssl"),

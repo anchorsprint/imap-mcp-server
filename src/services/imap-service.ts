@@ -4,6 +4,7 @@ import { ImapAccount, EmailMessage, EmailContent, EmailBodyFormat, EmailLocation
 import type { AccountManager } from './account-manager.js';
 import { htmlToMarkdown, normalizeWhitespace } from './html-to-markdown.js';
 import { assertCredentialsResolved } from '../utils/env-credentials.js';
+import { loginWithSystemPassword, systemStoreEnabled } from '../utils/system-credentials.js';
 import {
   connectTimeoutMs,
   describeTarget,
@@ -199,6 +200,11 @@ export class ImapService {
   async connect(account: ImapAccount): Promise<void> {
     const existing = this.connections.get(account.id);
     if (existing?.isConnected) {
+      return;
+    }
+
+    if (!account.password && systemStoreEnabled()) {
+      await loginWithSystemPassword(account, (password) => this.connectOnce(account, password));
       return;
     }
 

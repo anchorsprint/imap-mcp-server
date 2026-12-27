@@ -14,6 +14,8 @@ on:
   pull_request:
     paths:
       - 'installer/**'
+      - 'src/**'
+      - 'package-lock.json'
       - '.github/workflows/mcpb.yml'
   workflow_dispatch:
     inputs:
@@ -154,3 +156,32 @@ jobs:
           gh release upload "$LATEST" mcpb-latest/*.mcpb --clobber
           gh release edit "$LATEST" --notes "$NOTES"
           ls mcpb-latest | sed "s#^#https://github.com/$GITHUB_REPOSITORY/releases/download/$LATEST/#"
+
+  smoke:
+    # The password lives in Windows Credential Manager / macOS Keychain, which
+    # only exist on those systems: run the built bundle there against the real store.
+    needs: build
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+      fail-fast: false
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: mcpb-bundles
+          path: mcpb-dist
+      - name: Save and read back a password through the bundle
+        shell: bash
+        run: |
+          for f in mcpb-dist/*.mcpb; do
+            rm -rf unpacked
+            npx --yes @anthropic-ai/mcpb@2.1.2 unpack "$f" unpacked
+            node installer/smoke-test.mjs unpacked
+          done

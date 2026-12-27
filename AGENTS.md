@@ -29,6 +29,11 @@ working in this repository.
     instead of dialing out blank. Keep `envVarName()` in sync with its copy in
     `public/js/app.js` (the wizard is a static asset and cannot import it) —
     `tests/env-credentials.test.ts` asserts the two agree.
+    With `IMAP_MCP_CREDENTIAL_STORE=system` (set by the Claude Desktop launcher),
+    accounts without a password read it from Windows Credential Manager / macOS
+    Keychain at each login (`src/utils/system-credentials.ts`). A missing or
+    rejected password opens a one-off local page (`src/utils/password-page.ts`);
+    never accept a password through a tool argument there.
   - `SpamService` — disposable/known-spam domain detection.
 - **Tools** (`src/tools/`), grouped by area:
   - `account-tools.ts` — add / update / list / remove / connect / disconnect / test.
@@ -58,7 +63,7 @@ npm run setup        # launch the web setup wizard
 ```
 
 Always run `npm run build` **and** `npm test` before committing changes that
-touch `src/`. Keep the suite green (currently 451 tests).
+touch `src/`. Keep the suite green (currently 491 tests).
 
 > Note: `npm run lint` (`tsc --noEmit`) is memory-hungry on this project — the
 > MCP SDK's `registerTool` generics are deep enough to surface a pre-existing

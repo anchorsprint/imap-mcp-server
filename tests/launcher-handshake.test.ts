@@ -34,7 +34,6 @@ describe.skipIf(!hasDist)('installer launcher handshake', () => {
         HOME: home,
         USERPROFILE: home,
         CONNECTOR_EMAIL: 'user@example.com',
-        CONNECTOR_PASSWORD: 'not-a-real-password',
         CONNECTOR_IMAP_HOST: '10.255.255.1',
         CONNECTOR_IMAP_PORT: '143',
         CONNECTOR_IMAP_TLS: 'starttls',
@@ -78,7 +77,6 @@ describe.skipIf(!hasDist)('installer launcher handshake', () => {
       expect(names).not.toContain('imap_delete_email');
 
       expect(stderr).toMatch(/\[connector pid \d+\] starting/);
-      expect(stderr).not.toContain('not-a-real-password');
       // Nothing dialled out during startup.
       expect(stderr).not.toMatch(/\[(IMAP|SMTP)\] .*connecting|verifying/);
     } finally {

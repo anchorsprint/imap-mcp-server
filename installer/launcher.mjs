@@ -1,5 +1,5 @@
 // Starts imap-mcp-server with one account built from the Claude Desktop install form.
-// Credentials are passed only through environment variables and are never written to disk.
+// The password comes from the system password store, never from the form or the environment.
 //
 // Everything logged here goes to stderr, which Claude Desktop writes to
 // mcp-server-<name>.log. Never log the password.
@@ -12,7 +12,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const t0 = Date.now();
 const here = path.dirname(fileURLToPath(import.meta.url));
 const env = process.env;
-const ACCOUNT_KEY = "MAILBOX"; // account name "Mailbox" -> IMAP_MCP_ACCOUNT_MAILBOX_*
 // Isolated home so we never touch a user's own ~/.imap-mcp setup.
 const home = path.join(os.homedir(), ".anchorsprint-email-connector");
 mkdirSync(path.join(home, ".imap-mcp"), { recursive: true, mode: 0o700 });
@@ -32,7 +31,7 @@ let bundleVersion = "unknown";
 try { bundleVersion = JSON.parse(readFileSync(path.join(here, "manifest.json"), "utf8")).version; } catch { /* dev run */ }
 log(`starting v${bundleVersion}, node ${process.version} (${process.execPath}), ${process.platform} ${os.release()} ${process.arch}`);
 
-const required = ["CONNECTOR_EMAIL", "CONNECTOR_PASSWORD", "CONNECTOR_IMAP_HOST"];
+const required = ["CONNECTOR_EMAIL", "CONNECTOR_IMAP_HOST"];
 const missing = required.filter((k) => !env[k]);
 if (missing.length) {
   log(`Missing settings: ${missing.join(", ")}. Open the extension settings in Claude Desktop.`);
@@ -78,7 +77,7 @@ const account = {
   port: imapPort,
   tls: imapTls,
   user: email,
-  password: "", // supplied via env at runtime
+  password: "", // read from the system password store at login
   email,
   smtp: { host: smtpHost, port: smtpPort, secure: smtpPort === 465, user: email, password: "" },
 };
@@ -101,21 +100,12 @@ if (!env.IMAP_DOWNLOAD_DIR) env.IMAP_DOWNLOAD_DIR = path.join(realHome, "Downloa
 env.HOME = home;
 env.USERPROFILE = home;
 env.IMAP_MCP_ENABLED_TOOLS = tools.join(",");
-// Google shows app passwords as "abcd efgh ijkl mnop"; drop the display spaces.
-// Other passwords are passed through unchanged (spaces can be real there).
-let password = env.CONNECTOR_PASSWORD;
-if (/^\s*[a-z]{4}( [a-z]{4}){3}\s*$/i.test(password)) {
-  password = password.replace(/\s+/g, "");
-  log("password looks like a Google app password; removed the display spaces");
-}
-env[`IMAP_MCP_ACCOUNT_${ACCOUNT_KEY}_IMAP_PASSWORD`] = password;
-env[`IMAP_MCP_ACCOUNT_${ACCOUNT_KEY}_SMTP_PASSWORD`] = password;
-delete env.CONNECTOR_PASSWORD;
-// Shape only, never the characters. Claude Desktop turns "$$" typed in the
-// settings form into "$"; the server retries a rejected login with it restored
-// (see src/utils/password-variants.ts).
-log(`password received: ${password.length} characters, ${password.split("$").length - 1} dollar sign(s), "$$" ${password.includes("$$") ? "present" : "absent"}`);
-env.IMAP_MCP_RESTORE_DOLLARS = "1";
+// The password is not a setting: the server reads it from Windows Credential
+// Manager / macOS Keychain at login, and asks for it on a local page the first
+// time (see src/utils/system-credentials.ts). It never enters the environment.
+env.IMAP_MCP_CREDENTIAL_STORE = "system";
+env.IMAP_MCP_CREDENTIAL_SERVICE = clean(env.CONNECTOR_NAME) || "IMAP Email";
+env.IMAP_MCP_REAL_HOME = realHome;
 env.IMAP_MCP_LOG_FILE = logFile;
 // Mail connections are opened lazily on the first tool call, with a hard
 // timeout and step logs (see src/utils/connection-diagnostics.ts).
