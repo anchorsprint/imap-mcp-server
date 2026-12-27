@@ -3,6 +3,7 @@ import MailComposer from 'nodemailer/lib/mail-composer/index.js';
 import { ImapAccount, EmailComposer, SmtpConfig } from '../types/index.js';
 import { parseSerializedArray } from '../utils/array-input.js';
 import { assertCredentialsResolved } from '../utils/env-credentials.js';
+import { loginWithSystemPassword, systemStoreEnabled } from '../utils/system-credentials.js';
 import {
   connectTimeoutMs,
   describeTarget,
@@ -25,11 +26,18 @@ export class SmtpService {
       return this.transporters.get(account.id)!;
     }
 
+    const smtpConfig = account.smtp || this.getDefaultSmtpConfig(account);
+    if (!smtpConfig.password && !account.password && systemStoreEnabled()) {
+      await loginWithSystemPassword(account, async (password) => {
+        this.transporters.set(account.id, await this.openTransporter(account, smtpConfig, password));
+      });
+      return this.transporters.get(account.id)!;
+    }
+
     // See ImapService.connect: name the missing variable instead of letting the
     // provider reject a blank credential with a generic auth error.
     assertCredentialsResolved(account, 'smtp');
 
-    const smtpConfig = account.smtp || this.getDefaultSmtpConfig(account);
     const variants = passwordVariants(account.id, smtpConfig.password || account.password);
     for (const [i, variant] of variants.entries()) {
       try {

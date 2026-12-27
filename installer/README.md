@@ -13,8 +13,8 @@ Delete, move, folder creation, spam and account-management tools are never expos
 On Claude Team/Enterprise, the organisation Owner uploads the variant they want (Organization settings > Connectors) and turns on the extension allowlist, which decides whether staff can send.
 
 ## Install form
-Generic build asks for: email, password (masked, stored by Claude Desktop), IMAP server, IMAP port, IMAP encryption, and for Send also SMTP server and SMTP port.
-Client builds pre-fill the server fields, so users only type email and password.
+Generic build asks for: email, IMAP server, IMAP port, IMAP encryption, and for Send also SMTP server and SMTP port.
+Client builds pre-fill the server fields, so users only type their email.
 
 ## Build
 ```bash
@@ -40,16 +40,23 @@ Claude refuses an org "Upload new version" or a Desktop update unless the bundle
 Actions → **Build Claude Desktop extensions** → **Run workflow**, fill in client name, IMAP/SMTP server, ports and which variants. The pre-filled bundles appear as a run artifact (kept 7 days). This repo is public, so run inputs and artifacts are visible to others; build locally if the server name must stay private.
 
 ## How it works
-`launcher.mjs` writes a single account (no password) to an isolated `~/.anchorsprint-email-connector/.imap-mcp/accounts.json`, passes the password through the server's `IMAP_MCP_ACCOUNT_*` environment overrides, limits tools with `IMAP_MCP_ENABLED_TOOLS`, and loads `dist/index.js` in the same process (Claude Desktop's built-in Node on Windows cannot run a child Node process). The password is never written to disk.
+`launcher.mjs` writes a single account (no password) to an isolated `~/.anchorsprint-email-connector/.imap-mcp/accounts.json`, tells the server to read the password from the system password store, limits tools with `IMAP_MCP_ENABLED_TOOLS`, and loads `dist/index.js` in the same process (Claude Desktop's built-in Node on Windows cannot run a child Node process). 
+
+## Password
+The password is not in the install form, because Claude Desktop passes every form field to an extension as an environment variable and shows it in its Local MCP servers panel.
+- The first time Claude uses the mailbox, a page on `127.0.0.1` opens in the browser. The user types the password there; the connector logs in with it and, if that works, saves it in **Windows Credential Manager** (Windows Credentials > Generic Credentials) or the macOS Keychain, under the extension's name and the email address.
+- The server reads it from there at each login. It is not put in an environment variable, a file, a log or the chat.
+- If the server rejects the saved password (it was changed), the page opens again. To remove a saved password, delete the entry in Credential Manager.
+- The page has a random address, accepts input only, and closes after saving or after 10 minutes.
+- Any program running as the same Windows user can read that user's Credential Manager entries. This keeps the password out of settings, environment variables and logs; it does not protect against malware on the PC.
+- `installer/smoke-test.mjs` checks all this against the real store; CI runs it on Windows and macOS.
 
 ## Startup and troubleshooting
 - The server is bundled into one file (`dist/index.js`); only `pdf-parse` (loaded lazily for PDF attachments) ships under `node_modules`. One file to load keeps startup fast on Windows, where antivirus scans every file a process opens and a slow start made Claude Desktop give up on the MCP handshake.
 - Startup never contacts the mail server. IMAP and SMTP connect on the first tool call, with a 20 s limit on connect + TLS/STARTTLS + login (`IMAP_MCP_CONNECT_TIMEOUT_MS` to change it) and a plain-language hint on failure (certificate name mismatch, untrusted certificate, timeout, wrong port, refused, login).
 - The launcher trusts the operating system's certificate store as well as Node's (Node 22.19+), so a mail server certificate from a company CA installed by IT works.
 - Logs (no passwords): Claude Desktop's `mcp-server-<name>.log`, and `~/.anchorsprint-email-connector/connector.log` (`%USERPROFILE%\.anchorsprint-email-connector\connector.log` on Windows), which records each startup step with the Node version and timings.
-- Passwords with `$$`: Claude Desktop turns `$$` in a setting into `$`, so the server sees a wrong password. When a login is rejected and the password contains `$`, the connector retries once with each `$` doubled. The log shows the server's reply and the password's length and number of `$`, never the password.
 - Google app passwords pasted as `abcd efgh ijkl mnop` have the display spaces removed.
-- Claude Desktop's Local MCP servers panel shows the extension's environment, including the password, on that computer. That is Desktop's own display; the password is stored by Desktop and never written to disk by the connector.
 
 ## Works with
 Any IMAP/SMTP server with password login (IceWarp, cPanel, Zimbra, Zoho, Yahoo, Gmail with an app password). Not Microsoft 365, which requires OAuth.

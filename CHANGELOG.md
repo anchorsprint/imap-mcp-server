@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Claude Desktop extension: the mailbox password is no longer an extension setting, so it no longer appears in the extension's environment variables. It is kept in Windows Credential Manager (macOS Keychain on a Mac) and typed once on a local page that opens on first use, or when the server rejects the saved password. The password is checked with the mail server before it is saved. Passwords containing `$$` now arrive unchanged. When upgrading, users type their password once more. New setting `IMAP_MCP_CREDENTIAL_STORE=system`; other installs are unaffected. Tests in `tests/system-credentials.test.ts` and `installer/smoke-test.mjs`.
+
 ## [2.2.0] - 2026-10-09
 
 No tool was renamed, and no existing input or output shape changed. The new `from` and `allowedFrom` fields are optional. Local use of the setup wizard is unchanged.
