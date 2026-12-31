@@ -57,6 +57,14 @@ function capWhitespace(text: string): string {
   return text.replaceAll(/(\s{200})\s+/g, '$1');
 }
 
+/** The node after `node` in document order, within `root`. */
+function nextInDocument(node: any, root: any): any {
+  if (node.firstChild) return node.firstChild;
+  let up = node;
+  while (up !== root && !up.nextSibling) up = up.parentNode;
+  return up === root ? null : up.nextSibling;
+}
+
 /**
  * Parse the HTML the way Turndown does, then shorten whitespace runs in place. Runs are counted
  * across elements, so <br><br>... and <span>&nbsp;</span>... are covered as well as plain text.
@@ -67,11 +75,9 @@ function parseWithCappedWhitespace(html: string): any {
   let run = 0;
   let node: any = root;
   while (node) {
-    let next = node.firstChild;
-    for (let up = node; !next && up && up !== root; up = up.parentNode) next = up.nextSibling;
-
+    const next = nextInDocument(node, root);
     if (node.nodeName === 'BR') {
-      if (++run > MAX_WHITESPACE_RUN) node.parentNode.removeChild(node);
+      if (++run > MAX_WHITESPACE_RUN) node.remove();
     } else if (node.nodeType === 3) {
       const text: string = node.data;
       const lead = text.length - text.trimStart().length;
