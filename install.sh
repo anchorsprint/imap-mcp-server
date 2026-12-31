@@ -22,7 +22,7 @@ fi
 
 # Check Node.js version
 NODE_VERSION=$(node -v | cut -d'.' -f1 | sed 's/v//')
-if [ "$NODE_VERSION" -lt 16 ]; then
+if [[ "$NODE_VERSION" -lt 16 ]]; then
     echo "❌ Node.js version 16 or higher is required. Current version: $(node -v)"
     exit 1
 fi
@@ -33,7 +33,7 @@ mkdir -p "$INSTALL_DIR"
 
 # Clone the repository
 echo "📥 Cloning repository..."
-if [ -d "$INSTALL_DIR/.git" ]; then
+if [[ -d "$INSTALL_DIR/.git" ]]; then
     echo "📝 Repository already exists, pulling latest changes..."
     cd "$INSTALL_DIR"
     git pull
@@ -75,7 +75,7 @@ mkdir -p "$CONFIG_DIR"
 # Check if claude_desktop_config.json exists
 CONFIG_FILE="$CONFIG_DIR/claude_desktop_config.json"
 
-if [ -f "$CONFIG_FILE" ]; then
+if [[ -f "$CONFIG_FILE" ]]; then
     echo "📝 Updating Claude Desktop configuration..."
     
     # Backup existing config

@@ -1,3 +1,4 @@
+import { stripAngleBrackets } from '../utils/trim.js';
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import { ImapAccount, EmailMessage, EmailContent, EmailBodyFormat, EmailLocation, Folder, SearchCriteria, SearchOptions, SentSaveResult, DEFAULT_BODY_MAX_LENGTH, DEFAULT_BODY_FORMAT, isSystemFlag } from '../types/index.js';
@@ -1966,12 +1967,12 @@ export class ImapService {
 
   private normalizeMessageId(id: string | undefined | null): string {
     if (!id) return '';
-    return id.trim().replace(/^<+/, '').replace(/>+$/, '').trim().toLowerCase();
+    return stripAngleBrackets(id).toLowerCase();
   }
 
   /** Full bracketed Message-ID for IMAP HEADER search (case preserved). */
   private bracketMessageId(id: string | undefined | null): string {
-    const bare = String(id || '').trim().replace(/^<+/, '').replace(/>+$/, '').trim();
+    const bare = stripAngleBrackets(String(id || ''));
     return bare ? `<${bare}>` : '';
   }
 

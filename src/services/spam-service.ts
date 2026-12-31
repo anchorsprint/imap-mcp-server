@@ -115,6 +115,15 @@ export interface HeaderRedFlag {
   severity: 'high' | 'medium' | 'low';
 }
 
+/** First word that looks like an address, in the shape of a regex match. */
+function findBareAddress(text: string): [string, string] | null {
+  const word = text.split(/[\s<>]+/).find((w) => {
+    const at = w.indexOf('@', 1);
+    return at > 0 && at < w.length - 1;
+  });
+  return word ? [word, word] : null;
+}
+
 export class SpamService {
   private customSpamDomains: Set<string> = new Set();
   private customWhitelistDomains: Set<string> = new Set();
@@ -140,7 +149,7 @@ export class SpamService {
 
   extractDomain(email: string): string | null {
     // Handle formats like "Name <email@domain.com>" and "email@domain.com"
-    const match = email.match(/<([^>]+)>/) || email.match(/([^\s<>]+@[^\s<>]+)/);
+    const match = /<([^<>]+)>/.exec(email) ?? findBareAddress(email);
     if (match) {
       const parts = match[1].split('@');
       if (parts.length === 2) {

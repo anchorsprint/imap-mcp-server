@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
+- Text patterns that run on email content now take time proportional to its length. A crafted message with a very long run of spaces or brackets could previously block the server for seconds to minutes. Tests in `tests/linear-time.test.ts`.
 - Stored credentials are now encrypted with AES-256-GCM, which also detects tampering. Credentials saved by older versions (AES-256-CBC) are still read, and are re-encrypted the next time the account store is saved. Versions 2.2.0 and older cannot read a store after that.
 - Setup wizard in network mode: the token exchange always redirects to `/` and sets the cookie from the server's own token, so no request value reaches either header. Editing an account without typing a new password no longer sends a placeholder password to the mail server. The Tailwind stylesheet is loaded with an integrity hash.
 - Build and install scripts: dependency install scripts are not run, third-party GitHub Actions are pinned to commits, downloads are HTTPS-only, and the installer build reads client files only from `installer/clients/`.

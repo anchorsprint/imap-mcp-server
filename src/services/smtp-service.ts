@@ -190,7 +190,7 @@ export class SmtpService {
   // itself normalizes this, which is why sending worked but saving a Sent/
   // Drafts copy of the exact same multi-line message did not.
   private static normalizeLineEndings(value: string | undefined): string | undefined {
-    return value === undefined ? value : value.replace(/\r\n/g, '\n').replace(/\n/g, '\r\n');
+    return value === undefined ? value : value.replaceAll('\r\n', '\n').replaceAll('\n', '\r\n');
   }
 
   private toMailOptions(account: ImapAccount, email: EmailComposer): SendMailOptions {

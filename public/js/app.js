@@ -172,7 +172,7 @@ async function handleAccountUpdate(e) {
         email: document.getElementById('email').value,
         password: document.getElementById('password').value,
         host: document.getElementById('imapHost').value,
-        port: parseInt(document.getElementById('imapPort').value),
+        port: Number.parseInt(document.getElementById('imapPort').value),
         tls: selectedProvider?.imapSecurity !== 'STARTTLS',
         saveToSent: document.getElementById('saveToSent').checked,
         imapUsername: imapUsername || undefined,
@@ -209,7 +209,7 @@ async function handleAccountSubmit(e) {
         email: document.getElementById('email').value,
         password: document.getElementById('password').value,
         host: document.getElementById('imapHost').value,
-        port: parseInt(document.getElementById('imapPort').value),
+        port: Number.parseInt(document.getElementById('imapPort').value),
         tls: selectedProvider?.imapSecurity !== 'STARTTLS',
         saveToSent: document.getElementById('saveToSent').checked,
         imapUsername: imapUsername || undefined,
@@ -223,7 +223,7 @@ async function handleAccountSubmit(e) {
     if (document.getElementById('enableSmtp').checked) {
         accountData.smtp = {
             host: document.getElementById('smtpHost').value,
-            port: parseInt(document.getElementById('smtpPort').value) || 587,
+            port: Number.parseInt(document.getElementById('smtpPort').value) || 587,
             secure: document.getElementById('smtpSecure').checked
         };
 
@@ -530,7 +530,7 @@ async function testCurrentSettings() {
         email: document.getElementById('email').value,
         password: document.getElementById('password').value,
         host: document.getElementById('imapHost').value,
-        port: parseInt(document.getElementById('imapPort').value),
+        port: Number.parseInt(document.getElementById('imapPort').value),
         tls: selectedProvider?.imapSecurity !== 'STARTTLS',
         imapUsername: imapUsername || undefined
     };
