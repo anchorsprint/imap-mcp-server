@@ -24,6 +24,8 @@ node installer/build-mcpb.mjs installer/clients/acme.json  # pre-filled bundles 
 ```
 Output: `mcpb-dist/<Name>-Email-<Variant>-<version>.mcpb`. Client JSON files are git-ignored: keep them out of this public repo (see `clients/example.json`).
 
+For releases, put the same JSON in a repository secret named `MCPB_CLIENT_<NAME>` (Settings > Secrets and variables > Actions; `acme-corp` → `MCPB_CLIENT_ACME_CORP`). A `client-<name>-x.y.z` tag builds from it and fails if it is missing. Pull requests don't need it. This keeps the settings out of the source and the build log, but the released installer still contains the server names, because it pre-fills them.
+
 ## Download link that is always the latest
 Every `client-<name>-x.y.z` release also refreshes a `<name>-latest` release with the same bundles under fixed names, so a guide or email can carry one link that never serves an old version:
 `https://github.com/anchorsprint/imap-mcp-server/releases/download/ramatex-latest/Ramatex-Email-Send.mcpb`

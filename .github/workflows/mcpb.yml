@@ -78,6 +78,20 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run build
       - run: npm test
+      - name: Find the client's settings secret
+        id: client
+        if: startsWith(github.ref, 'refs/tags/client-')
+        run: |
+          NAME="${GITHUB_REF_NAME#client-}"; NAME="${NAME%-*}"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "secret=MCPB_CLIENT_$(echo "$NAME" | tr 'a-z-' 'A-Z_')" >> "$GITHUB_OUTPUT"
+      - name: Write the client's settings
+        # Only release tags need the secret; pull requests build the generic bundles.
+        if: startsWith(github.ref, 'refs/tags/client-')
+        env:
+          CLIENT_NAME: ${{ steps.client.outputs.name }}
+          CLIENT_CONFIG: ${{ secrets[steps.client.outputs.secret] }}
+        run: node installer/client-from-secret.mjs "$CLIENT_NAME"
       - name: Build .mcpb bundles
         env:
           IN_CLIENT: ${{ inputs.client }}
@@ -92,7 +106,8 @@ jobs:
           IN_VERSION: ${{ inputs.version }}
         run: |
           if [[ "$GITHUB_REF" == refs/tags/client-* ]]; then
-            # Tag client-<name>-<version> builds installer/clients/<name>.json.
+            # Tag client-<name>-<version> builds installer/clients/<name>.json, which the
+            # step above wrote from the MCPB_CLIENT_<NAME> secret.
             # version.mjs fails the run unless <version> is above the client's
             # version_floor and every earlier client-<name>-* tag.
             NAME="${GITHUB_REF_NAME#client-}"; NAME="${NAME%-*}"
