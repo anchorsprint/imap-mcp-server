@@ -6,7 +6,7 @@
 // were uploaded before this check existed. That history is recorded as
 // "version_floor" in the client JSON; tags record the rest.
 //
-//   node installer/version.mjs <tag>   e.g. client-ramatex-2.3.0 or mcpb-v2.3.0
+//   node installer/version.mjs <tag>   e.g. client-acme-2.3.0 or mcpb-v2.3.0
 //   -> prints the version, or exits 1 if it is not above every earlier release.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";

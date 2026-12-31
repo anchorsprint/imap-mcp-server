@@ -24,17 +24,15 @@ node installer/build-mcpb.mjs installer/clients/acme.json  # pre-filled bundles 
 ```
 Output: `mcpb-dist/<Name>-Email-<Variant>-<version>.mcpb`. Client JSON files are git-ignored: keep them out of this public repo (see `clients/example.json`).
 
-## Download link that is always the latest
-Every `client-<name>-x.y.z` release also refreshes a `<name>-latest` release with the same bundles under fixed names, so a guide or email can carry one link that never serves an old version:
-`https://github.com/anchorsprint/imap-mcp-server/releases/download/ramatex-latest/Ramatex-Email-Send.mcpb`
-The versioned release keeps the versioned file names for history.
+## Client releases
+A client's settings, build and releases live in that client's own private repository, never here. It checks out this repo at a fixed commit, writes its settings to `installer/clients/<name>.json` and runs `installer/build-mcpb.mjs`.
 
 ## Versions (must always go up)
 Claude refuses an org "Upload new version" or a Desktop update unless the bundle's version is **higher** than the one already uploaded. So:
-- The version comes from the release tag: `client-ramatex-2.3.0` → 2.3.0, `mcpb-v2.3.0` → 2.3.0. A local client build needs `MCPB_VERSION` or `"version"` in the client JSON; it never falls back to `package.json`.
-- CI (`installer/version.mjs`) fails the release unless the tag's version is above the client's `version_floor` and every earlier `client-<name>-*` tag. Manual client builds need the `version` input and get the same check.
-- `version_floor` in the client JSON records the highest version that reached the client outside this flow. Ramatex: `2.2.0` (an early upload carried the upstream package version), so its releases continue 2.3.0, 2.3.1, …
-- Next release: take the version in the error message or the last `client-<name>-*` tag and bump it.
+- A generic release takes its version from the tag: `mcpb-v2.3.0` → 2.3.0. A client build needs `MCPB_VERSION` or `"version"` in the client JSON; it never falls back to `package.json`.
+- CI (`installer/version.mjs`) fails a release unless its version is above every earlier `mcpb-v*` tag. Client builds are also checked against the client's `version_floor`.
+- `version_floor` in the client JSON records the highest version that reached the client outside its current release flow.
+- Next release: take the version in the error message or the last tag and bump it.
 
 ## Build for a client from GitHub (no code)
 Actions → **Build Claude Desktop extensions** → **Run workflow**, fill in client name, IMAP/SMTP server, ports and which variants. The pre-filled bundles appear as a run artifact (kept 7 days). This repo is public, so run inputs and artifacts are visible to others; build locally if the server name must stay private.

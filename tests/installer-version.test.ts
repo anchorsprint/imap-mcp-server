@@ -15,21 +15,21 @@ describe('installer release versions', () => {
   });
 
   it('parses release tags', () => {
-    expect(parseTag('client-ramatex-2.3.0')).toMatchObject({ kind: 'client', client: 'ramatex', version: '2.3.0' });
+    expect(parseTag('client-acme-2.3.0')).toMatchObject({ kind: 'client', client: 'acme', version: '2.3.0' });
     expect(parseTag('client-acme-corp-1.0.0-rc.1')).toMatchObject({ client: 'acme-corp', version: '1.0.0-rc.1' });
     expect(parseTag('mcpb-v2.3.0')).toMatchObject({ kind: 'generic', version: '2.3.0' });
     expect(parseTag('v2.3.0')).toBeNull();
   });
 
   it('takes the floor and earlier tags of the same client only', () => {
-    const tags = ['client-ramatex-0.1.0', 'client-ramatex-2.3.0', 'client-acme-9.0.0', 'client-ramatex-2.4.0'];
-    expect(highestEarlier({ prefix: 'client-ramatex-', floor: '2.2.0', tags, excludeTag: 'client-ramatex-2.4.0' })).toBe('2.3.0');
-    expect(highestEarlier({ prefix: 'client-ramatex-', floor: '2.2.0', tags: ['client-ramatex-0.1.0'] })).toBe('2.2.0');
+    const tags = ['client-acme-0.1.0', 'client-acme-2.3.0', 'client-other-9.0.0', 'client-acme-2.4.0'];
+    expect(highestEarlier({ prefix: 'client-acme-', floor: '2.2.0', tags, excludeTag: 'client-acme-2.4.0' })).toBe('2.3.0');
+    expect(highestEarlier({ prefix: 'client-acme-', floor: '2.2.0', tags: ['client-acme-0.1.0'] })).toBe('2.2.0');
     expect(highestEarlier({ prefix: 'client-new-', floor: null, tags })).toBeNull();
   });
 
   it('rejects a version that is not above every earlier release', () => {
-    expect(() => assertAbove('0.1.2', '2.2.0', 'Client "ramatex"')).toThrow(/must be higher than 2\.2\.0.*e\.g\. 2\.2\.1/);
+    expect(() => assertAbove('0.1.2', '2.2.0', 'Client "acme"')).toThrow(/must be higher than 2\.2\.0.*e\.g\. 2\.2\.1/);
     expect(() => assertAbove('2.2.0', '2.2.0', 'x')).toThrow(/must be higher/);
     expect(() => assertAbove('2.3.0', '2.2.0', 'x')).not.toThrow();
     expect(() => assertAbove('1.0.0', null, 'x')).not.toThrow();
