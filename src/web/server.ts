@@ -523,8 +523,10 @@ export class WebUIServer {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = parseInt(process.env.PORT || '3000');
   const server = new WebUIServer(port);
-  server.start().catch((error) => {
+  try {
+    await server.start();
+  } catch (error) {
     console.error('Failed to start the web server:', error instanceof Error ? error.message : error);
     process.exit(1);
-  });
+  }
 }
