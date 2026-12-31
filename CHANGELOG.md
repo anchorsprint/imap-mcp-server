@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
+- Stored credentials are now encrypted with AES-256-GCM, which also detects tampering. Credentials saved by older versions (AES-256-CBC) are still read, and are re-encrypted the next time the account store is saved. Versions 2.2.0 and older cannot read a store after that.
+- Setup wizard in network mode: the token exchange always redirects to `/` and sets the cookie from the server's own token, so no request value reaches either header. Editing an account without typing a new password no longer sends a placeholder password to the mail server. The Tailwind stylesheet is loaded with an integrity hash.
+- Build and install scripts: dependency install scripts are not run, third-party GitHub Actions are pinned to commits, downloads are HTTPS-only, and the installer build reads client files only from `installer/clients/`.
+- Setup wizard: form labels are linked to their fields for screen readers, and failures to refresh the account list or start the server are reported.
 - Claude Desktop extension: the mailbox password is no longer an extension setting, so it no longer appears in the extension's environment variables. It is kept in Windows Credential Manager (macOS Keychain on a Mac) and typed once on a local page that opens on first use, or when the server rejects the saved password. The password is checked with the mail server before it is saved. Passwords containing `$$` now arrive unchanged. When upgrading, users type their password once more. New setting `IMAP_MCP_CREDENTIAL_STORE=system`; other installs are unaffected. Tests in `tests/system-credentials.test.ts` and `installer/smoke-test.mjs`.
 
 ## [2.2.0] - 2026-10-09

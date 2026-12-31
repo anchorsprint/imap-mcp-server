@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 // @ts-expect-error plain .mjs helper without type declarations
-import { compareVersions, parseTag, highestEarlier, assertAbove, bumpPatch } from '../installer/version.mjs';
+import { compareVersions, parseTag, highestEarlier, assertAbove, bumpPatch, findClientFile } from '../installer/version.mjs';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -34,6 +34,12 @@ describe('installer release versions', () => {
     expect(() => assertAbove('2.3.0', '2.2.0', 'x')).not.toThrow();
     expect(() => assertAbove('1.0.0', null, 'x')).not.toThrow();
     expect(bumpPatch('2.3.0-rc.1')).toBe('2.3.0');
+  });
+
+  it('finds client files only inside installer/clients', () => {
+    expect(findClientFile('example')).toMatch(/clients[\\/]example\.json$/);
+    expect(findClientFile('../../package')).toBeNull();
+    expect(findClientFile('missing')).toBeNull();
   });
 
   it('example client config documents version_floor', () => {
