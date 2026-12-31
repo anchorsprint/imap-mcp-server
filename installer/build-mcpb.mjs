@@ -1,7 +1,7 @@
 // Builds Claude Desktop extensions (.mcpb) from this repo.
 //
 //   node installer/build-mcpb.mjs                      -> generic Draft + Send bundles (user types server details)
-//   node installer/build-mcpb.mjs path/to/client.json  -> pre-filled bundles for one client (keep client files private)
+//   node installer/build-mcpb.mjs installer/clients/acme.json  -> pre-filled bundles for one client (keep client files private)
 //
 // Output: mcpb-dist/<Name>-Email-<Variant>-<version>.mcpb
 // Version: MCPB_VERSION env (CI sets it from the release tag), else client.json "version", else package.json.
@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { VERSION_RE, assertAbove } from "./version.mjs";
+import { VERSION_RE, assertAbove, findClientFile } from "./version.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
@@ -17,8 +17,10 @@ const win = process.platform === "win32";
 const run = (cmd, args, cwd = root) => execFileSync(cmd, args, { cwd, stdio: "inherit", shell: win });
 
 const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
-const clientFile = process.argv[2];
-const client = clientFile ? JSON.parse(readFileSync(path.resolve(clientFile), "utf8")) : null;
+const clientArg = process.argv[2];
+const clientFile = clientArg ? findClientFile(path.basename(clientArg, ".json")) : null;
+if (clientArg && !clientFile) throw new Error(`No installer/clients/${path.basename(clientArg, ".json")}.json (client files must be in that folder)`);
+const client = clientFile ? JSON.parse(readFileSync(clientFile, "utf8")) : null;
 const name = client?.client ?? "IMAP";
 const displayName = client?.display_name ?? "IMAP Email";
 const variants = client?.variants ?? ["draft", "send"];

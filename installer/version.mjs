@@ -9,7 +9,7 @@
 //   node installer/version.mjs <tag>   e.g. client-ramatex-2.3.0 or mcpb-v2.3.0
 //   -> prints the version, or exits 1 if it is not above every earlier release.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -77,13 +77,32 @@ export function clientFloor(clientJsonPath) {
   return JSON.parse(readFileSync(clientJsonPath, "utf8")).version_floor ?? null;
 }
 
+// Fixed locations, so a "git" planted elsewhere on PATH is never run.
+const GIT_PATHS = [
+  "/usr/bin/git", "/usr/local/bin/git", "/opt/homebrew/bin/git",
+  String.raw`C:\Program Files\Git\cmd\git.exe`,
+];
+
+function listTags() {
+  const git = GIT_PATHS.find((p) => existsSync(p));
+  if (!git) throw new Error(`git not found in: ${GIT_PATHS.join(", ")}`);
+  return execFileSync(git, ["tag", "--list"], { cwd: here, encoding: "utf8" }).split("\n").filter(Boolean);
+}
+
+/** The file in installer/clients/ with this name, or null. Never a path outside that folder. */
+export function findClientFile(name) {
+  const dir = path.join(here, "clients");
+  const file = readdirSync(dir).find((f) => f === `${name}.json`);
+  return file ? path.join(dir, file) : null;
+}
+
 // CLI: validate a release tag against the client floor and every earlier tag.
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const tag = process.argv[2];
   const info = parseTag(tag ?? "");
   if (!info) { console.error(`Not a release tag: "${tag}" (expected client-<name>-x.y.z or mcpb-vx.y.z)`); process.exit(1); }
-  const tags = execFileSync("git", ["tag", "--list", `${info.prefix}*`], { encoding: "utf8" }).split("\n").filter(Boolean);
-  const floor = info.client ? clientFloor(path.join(here, "clients", `${info.client}.json`)) : null;
+  const tags = listTags(); // highestEarlier keeps only this client's tags
+  const floor = info.client ? clientFloor(findClientFile(info.client)) : null;
   try {
     assertAbove(info.version, highestEarlier({ prefix: info.prefix, floor, tags, excludeTag: tag }), info.client ? `Client "${info.client}"` : "Generic");
   } catch (err) {
