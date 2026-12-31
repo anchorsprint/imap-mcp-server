@@ -10,7 +10,7 @@
  * case-insensitively by convention (RFC 5321 §2.4).
  */
 export function extractEmail(addr: string): string {
-  const match = addr.match(/<([^>]+)>/);
+  const match = addr.match(/<([^<>]+)>/);
   return (match ? match[1] : addr).trim().toLowerCase();
 }
 

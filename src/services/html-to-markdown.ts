@@ -18,6 +18,7 @@
 // before any remove()-registered filter, so hidden-stripping MUST go through addRule(), not
 // remove(). Verified empirically (turndown 7.2.x).
 
+import { trimEndChars } from '../utils/trim.js';
 import TurndownService from 'turndown';
 import gfmPlugin from 'turndown-plugin-gfm';
 
@@ -131,19 +132,18 @@ export function htmlToMarkdown(html: string | null | undefined): string {
     md = service.turndown(html);
   } catch {
     // Defensive fallback: strip tags so a converter bug never blanks the body entirely.
-    md = html.replace(/<[^>]+>/g, ' ');
+    md = html.replaceAll(/<[^<>]+>/g, ' ');
   }
   return normalizeWhitespace(md);
 }
 
 /** Collapse invisible spacer chars, NBSP, and excess blank lines; trim each line. */
 export function normalizeWhitespace(text: string): string {
-  let t = text.replace(INVISIBLE, '').replace(NBSP, ' ');
-  t = t.replace(/[ \t]+\n/g, '\n');
-  t = t.replace(/\n{3,}/g, '\n\n');
+  let t = text.replaceAll(INVISIBLE, '').replaceAll(NBSP, ' ');
   t = t
     .split('\n')
-    .map((line) => line.replace(/[ \t]+$/g, ''))
+    .map((line) => trimEndChars(line, ' \t'))
     .join('\n');
+  t = t.replaceAll(/\n{3,}/g, '\n\n');
   return t.trim();
 }

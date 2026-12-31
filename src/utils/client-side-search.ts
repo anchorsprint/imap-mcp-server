@@ -1,3 +1,4 @@
+import { stripAngleBrackets } from './trim.js';
 import { SearchCriteria } from '../types/index.js';
 
 /**
@@ -39,7 +40,7 @@ const startOfUtcDay = (value: Date) =>
   Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate());
 
 const normalizeId = (id: string) =>
-  id.trim().replace(/^<+/, '').replace(/>+$/, '').trim().toLowerCase();
+  stripAngleBrackets(id).toLowerCase();
 
 export function matchesSearchCriteria(msg: ClientSideSearchMessage, criteria: SearchCriteria): boolean {
   const env = msg.envelope || {};
@@ -51,7 +52,7 @@ export function matchesSearchCriteria(msg: ClientSideSearchMessage, criteria: Se
 
   if (criteria.since || criteria.before) {
     const raw = msg.internalDate || env.date;
-    const time = raw ? new Date(raw).getTime() : NaN;
+    const time = raw ? new Date(raw).getTime() : Number.NaN;
     if (!Number.isFinite(time)) return false;
     if (criteria.since && time < startOfUtcDay(criteria.since)) return false;
     if (criteria.before && time >= startOfUtcDay(criteria.before)) return false;

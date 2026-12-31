@@ -218,7 +218,7 @@ export class WebUIServer {
         return;
       }
 
-      const bearer = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')?.[1];
+      const bearer = /^Bearer\s+(\S.*)$/i.exec(req.headers.authorization ?? '')?.[1];
       const cookie = readCookie(req.headers.cookie, TOKEN_COOKIE);
       if ((bearer && this.tokenMatches(bearer)) || (cookie && this.tokenMatches(cookie))) {
         next();
@@ -521,7 +521,7 @@ export class WebUIServer {
 // "file://C:\...\server.ts" while import.meta.url is "file:///C:/.../server.ts",
 // so the two could never match and `npm run web` exited silently (#136).
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const port = parseInt(process.env.PORT || '3000');
+  const port = Number.parseInt(process.env.PORT || '3000');
   const server = new WebUIServer(port);
   try {
     await server.start();

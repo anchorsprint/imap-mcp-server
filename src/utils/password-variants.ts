@@ -20,7 +20,7 @@ export interface PasswordVariant {
 export function passwordVariants(accountId: string, password: string): PasswordVariant[] {
   const received: PasswordVariant = { kind: 'as-received', value: password };
   if (process.env.IMAP_MCP_RESTORE_DOLLARS !== '1' || !password.includes('$')) return [received];
-  const restored: PasswordVariant = { kind: 'restored', value: password.split('$').join('$$') };
+  const restored: PasswordVariant = { kind: 'restored', value: password.replaceAll('$', () => '$$') };
   const known = working.get(accountId);
   if (known) return [known === 'restored' ? restored : received];
   return [received, restored];

@@ -127,7 +127,7 @@ async function main() {
   const spinner = ora('Starting web interface...').start();
   
   try {
-    const server = new WebUIServer(parseInt(options.port), { bindHost: options.host });
+    const server = new WebUIServer(Number.parseInt(options.port), { bindHost: options.host });
     await server.start(options.open);
     
     spinner.succeed('Web interface is running!');

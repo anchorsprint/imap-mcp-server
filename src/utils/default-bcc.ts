@@ -16,7 +16,7 @@ export function mergeBcc(
   };
 
   const bareAddress = (addr: string): string => {
-    const match = addr.match(/<([^>]+)>/);
+    const match = addr.match(/<([^<>]+)>/);
     return (match ? match[1] : addr).trim().toLowerCase();
   };
 
