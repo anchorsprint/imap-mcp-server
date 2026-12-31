@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 // @ts-expect-error plain .mjs helper without type declarations
-import { parseClientConfig, secretName, valuesToMask } from '../installer/client-from-secret.mjs';
+import { parseClientConfig, secretName } from '../installer/client-from-secret.mjs';
 
 const config = {
   client: 'Acme', imap_host: 'imap.acme.example', smtp_host: 'smtp.acme.example',
@@ -33,10 +33,5 @@ describe('client settings from a secret', () => {
     try { parseClientConfig('{"imap_host":"imap.acme.example"', 'acme'); } catch (err) { message = (err as Error).message; }
     expect(message).toMatch(/not valid JSON/);
     expect(message).not.toContain('imap.acme.example');
-  });
-
-  it('masks server names and the email hint', () => {
-    expect(valuesToMask(config)).toEqual(['imap.acme.example', 'smtp.acme.example', 'name@acme.example']);
-    expect(valuesToMask({ ...config, smtp_host: config.imap_host, email_hint: undefined })).toEqual(['imap.acme.example']);
   });
 });

@@ -1,15 +1,10 @@
-// Writes installer/clients/<name>.json from the CLIENT_CONFIG env var (a GitHub
-// Actions secret), so a client's settings never sit in this public repo.
+// Checks a client's settings from the CLIENT_CONFIG env var (a GitHub Actions
+// secret) and prints them as the client JSON, so they never sit in this public repo.
 //
-//   CLIENT_CONFIG='{"client":"Acme",...}' node installer/client-from-secret.mjs acme
-//
-// In Actions it also masks the server names and email hint, because GitHub masks
-// the secret as a whole and not the single values inside the JSON.
-import { writeFileSync } from "node:fs";
+//   CLIENT_NAME=acme CLIENT_CONFIG='{"client":"Acme",...}' \
+//     node installer/client-from-secret.mjs > installer/clients/acme.json
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
 
 /** The checked config. Errors never quote the input: the log is public. */
 export function parseClientConfig(raw, name) {
@@ -28,17 +23,9 @@ export function secretName(name) {
   return `MCPB_CLIENT_${name.toUpperCase().replaceAll("-", "_")}`;
 }
 
-/** Values that must not show in a public log. */
-export function valuesToMask(config) {
-  return [...new Set([config.imap_host, config.smtp_host, config.email_hint].filter(Boolean))];
-}
-
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const name = process.argv[2];
   try {
-    const config = parseClientConfig(process.env.CLIENT_CONFIG, name);
-    if (process.env.GITHUB_ACTIONS) for (const v of valuesToMask(config)) console.log(`::add-mask::${v}`);
-    writeFileSync(path.join(here, "clients", `${name}.json`), JSON.stringify(config, null, 2));
+    process.stdout.write(JSON.stringify(parseClientConfig(process.env.CLIENT_CONFIG, process.env.CLIENT_NAME), null, 2));
   } catch (err) {
     console.error(err.message);
     process.exit(1);
