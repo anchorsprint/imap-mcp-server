@@ -19,6 +19,8 @@
 // remove(). Verified empirically (turndown 7.2.x).
 
 import { trimEndChars } from '../utils/trim.js';
+// @ts-expect-error its type file declares no module
+import domino from '@mixmark-io/domino';
 import TurndownService from 'turndown';
 import gfmPlugin from 'turndown-plugin-gfm';
 
@@ -46,6 +48,48 @@ const INVISIBLE = new RegExp(
   'g',
 );
 const NBSP = /\u00a0/g;
+
+// Turndown trims its output with /\s+$/, whose run time grows with the square of the longest
+// whitespace run. Real mail stays far below this limit; a crafted one could block the server.
+const MAX_WHITESPACE_RUN = 200;
+
+function capWhitespace(text: string): string {
+  return text.replaceAll(/(\s{200})\s+/g, '$1');
+}
+
+/** The node after `node` in document order, within `root`. */
+function nextInDocument(node: any, root: any): any {
+  if (node.firstChild) return node.firstChild;
+  let up = node;
+  while (up !== root && !up.nextSibling) up = up.parentNode;
+  return up === root ? null : up.nextSibling;
+}
+
+/**
+ * Parse the HTML the way Turndown does, then shorten whitespace runs in place. Runs are counted
+ * across elements, so <br><br>... and <span>&nbsp;</span>... are covered as well as plain text.
+ */
+function parseWithCappedWhitespace(html: string): any {
+  const doc = domino.createDocument(`<x-turndown id="turndown-root">${html}</x-turndown>`);
+  const root: any = doc.getElementById('turndown-root');
+  let run = 0;
+  let node: any = root;
+  while (node) {
+    const next = nextInDocument(node, root);
+    if (node.nodeName === 'BR') {
+      if (++run > MAX_WHITESPACE_RUN) node.remove();
+    } else if (node.nodeType === 3) {
+      const text: string = node.data;
+      const lead = text.length - text.trimStart().length;
+      const capped = capWhitespace(text.slice(Math.max(0, Math.min(lead, run + lead - MAX_WHITESPACE_RUN))));
+      if (capped.length !== text.length) node.data = capped;
+      const trail = capped.length - capped.trimEnd().length;
+      run = trail === capped.length ? run + trail : trail;
+    }
+    node = next;
+  }
+  return root;
+}
 
 function isHidden(node: any): boolean {
   if (!node || typeof node.getAttribute !== 'function') return false;
@@ -91,11 +135,30 @@ function buildService(): TurndownService {
     replacement: () => '',
   });
 
+  // Ordered list items, numbered like Turndown does. Its own rule searches the whole list again
+  // for every item, which makes very long lists slow.
+  const positions = new WeakMap<object, Map<unknown, number>>();
+  td.addRule('orderedListItem', {
+    filter: (node: any) => node.nodeName === 'LI' && node.parentNode?.nodeName === 'OL',
+    replacement: (content: string, node: any) => {
+      const list = node.parentNode;
+      let position = positions.get(list);
+      if (!position) {
+        position = new Map();
+        for (let el = list.firstElementChild; el; el = el.nextElementSibling) position.set(el, position.size);
+        positions.set(list, position);
+      }
+      const prefix = `${Number(list.getAttribute('start') || 1) + (position.get(node) ?? 0)}.  `;
+      const body = trimEndChars(content.replace(/^\n+/, ''), '\n') + (content.endsWith('\n') ? '\n' : '');
+      return prefix + body.replaceAll('\n', '\n' + ' '.repeat(prefix.length)) + (node.nextSibling ? '\n' : '');
+    },
+  });
+
   // Images: keep only the alt text (product names, captions); drop the <img> itself.
   td.addRule('imgAlt', {
     filter: 'img',
     replacement: (_content: string, node: any) => {
-      const alt = (node.getAttribute('alt') || '').trim();
+      const alt = capWhitespace((node.getAttribute('alt') || '').trim());
       return alt || '';
     },
   });
@@ -106,7 +169,7 @@ function buildService(): TurndownService {
     replacement: (content: string, node: any) => {
       const text = content.trim();
       if (!text) return '';
-      let href = (node.getAttribute('href') || '').trim();
+      let href = capWhitespace((node.getAttribute('href') || '').trim());
       if (!href || href.startsWith('mailto:')) return text;
       if (href.length > 100) href = href.split(/[?#]/)[0]; // drop query/fragment (almost always tracking)
       if (!href || href === text) return text;
@@ -129,7 +192,7 @@ export function htmlToMarkdown(html: string | null | undefined): string {
   if (!html || !html.trim()) return '';
   let md: string;
   try {
-    md = service.turndown(html);
+    md = service.turndown(parseWithCappedWhitespace(html));
   } catch {
     // Defensive fallback: strip tags so a converter bug never blanks the body entirely.
     md = html.replaceAll(/<[^<>]+>/g, ' ');
